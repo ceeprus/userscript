@@ -1,7 +1,7 @@
 // ==UserScript==
-// @name         YouTube: Hide Watched Videos
-// @namespace    https://www.haus.gg/
-// @version      6.32
+// @name         YouTube: Hide Watched Videos Plus
+// @namespace    https://github.com/ceeprus
+// @version      6.33
 // @license      MIT
 // @icon         https://www.google.com/s2/favicons?sz=64&domain=youtube.com
 // @description  Hides watched videos, Shorts, Mixes, playlists, members-only videos, and subscribed channels from your YouTube feeds.
@@ -67,7 +67,7 @@ const REGEX_SESSION_INDEX = /"SESSION_INDEX":"(\d+)"/;
 
 	// GM_config setup
 	const title = document.createElement('a');
-	title.textContent = 'YouTube: Hide Watched Videos Settings';
+	title.textContent = 'YouTube: Hide Watched Videos Plus Settings';
 	title.href = 'https://github.com/ceeprus/youtube-hide-watched';
 	title.target = '_blank';
 	const gmc = new GM_config({
