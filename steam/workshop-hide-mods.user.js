@@ -4,6 +4,7 @@
 // @version      2.8.2
 // @description  Hide Workshop mods one by one with an eye on each card, or hide every mod you're subscribed to. Two buttons at the top of the filter sidebar show or hide them again.
 // @author       ceeprus
+// @license      MIT
 // @icon         https://steamcommunity.com/favicon.ico
 // @match        https://steamcommunity.com/workshop/browse/*
 // @match        https://steamcommunity.com/app/*/workshop/*

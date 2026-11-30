@@ -4,6 +4,7 @@
 // @version      1.08
 // @description  Docks a live rendered preview to the right of the guide section editor, updating as you type. Reuses Steam's own bb_* styles and never touches the Edit/Preview/Changes tabs or the form fields.
 // @author       ceeprus
+// @license      MIT
 // @match        https://steamcommunity.com/sharedfiles/editguidesubsection/*
 // @match        https://steamcommunity.com/sharedfiles/editguide/*
 // @icon         https://steamcommunity.com/favicon.ico

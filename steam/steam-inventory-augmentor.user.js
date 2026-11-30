@@ -4,6 +4,7 @@
 // @version      3.28.8
 // @description  Steam inventory & trading enhancements with backpack.tf pricing: item value badges, sorting, duplicate grouping, trade tools.
 // @author       ceeprus
+// @license      MIT
 // @icon         https://steamcommunity.com/favicon.ico
 // @match        *://steamcommunity.com/id/*/inventory*
 // @match        *://steamcommunity.com/profiles/*/inventory*

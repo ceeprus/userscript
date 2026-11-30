@@ -5,6 +5,7 @@
 // @description  Hide already-entered (darkened) raffles on scrap.tf raffle lists, with an eye toggle button next to Create Raffle
 // @icon         https://www.google.com/s2/favicons?sz=64&domain=scrap.tf
 // @author       Cee
+// @license      MIT
 // @match        https://scrap.tf/raffles
 // @match        https://scrap.tf/raffles/*
 // @grant        none

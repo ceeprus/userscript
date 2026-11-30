@@ -5,6 +5,7 @@
 // @description  Adds an icon-only "copy link" button next to the "Open review" button on Backloggd review cards
 // @icon         https://www.google.com/s2/favicons?sz=64&domain=backloggd.com
 // @author       ceeprus
+// @license      MIT
 // @match        *://*.backloggd.com/*
 // @grant        none
 // @run-at       document-idle

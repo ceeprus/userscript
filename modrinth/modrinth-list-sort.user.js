@@ -5,6 +5,7 @@
 // @description  Better sorting for Modrinth plus a custom-modlist excluder: sort any project list by downloads, dates, name or downloads/day, hide single projects or your whole installed modlist, and auto-load the next page of results
 // @icon         https://modrinth.com/favicon.ico
 // @author       ceeprus
+// @license      MIT
 // @match        https://modrinth.com/*
 // @noframes
 // @grant        GM_getValue

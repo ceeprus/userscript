@@ -5,6 +5,7 @@
 // @description  Adds a translate button next to the date of non-English reviews on Backloggd
 // @icon         https://www.google.com/s2/favicons?sz=64&domain=backloggd.com
 // @author       ceeprus
+// @license      MIT
 // @match        *://*.backloggd.com/*
 // @grant        GM_xmlhttpRequest
 // @connect      translate.googleapis.com
