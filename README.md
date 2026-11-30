@@ -6,7 +6,7 @@ bunch of fast vibecoded stuff, not for your use
 
 ## Scripts
 
-Click a script name to install it from Greasy Fork. You need [Violentmonkey](https://violentmonkey.github.io/) or [Tampermonkey](https://www.tampermonkey.net/).
+Click a script name to install it from Greasy Fork. You need [Violentmonkey](https://violentmonkey.github.io/).
 
 | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; | Script | &nbsp;&nbsp;&nbsp;Installs&nbsp;&nbsp;&nbsp; | Description |
 | :---: | --- | :---: | --- |
