@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Hide My Info
 // @namespace    ceeprus
-// @version      3.3.1
+// @version      3.3.2
 // @description  Masks the emails, names and addresses you list on every site (page text, tab title, tooltips, form fields, editors) and images you pick
 // @author       ceeprus
 // @icon         https://raw.githubusercontent.com/ceeprus/userscript/main/assets/ceeprus-64.png
