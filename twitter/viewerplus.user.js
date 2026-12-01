@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Twitter Viewer +
 // @namespace    https://github.com/ceeprus
-// @version      1.47
+// @version      1.52
 // @description  Adds a panel to X profiles that hides pinned posts, replies, quotes, retweets, plain posts, media posts or text-only posts, each with a live count. Hides promoted posts. Also has toggles for compact media, hiding post text, media or the engagement bar, a "show only checked" mode, fast retweets, hiding "Post Video" from the video menu, and the browser's own right-click menu on photos. Matches your X theme and accent colour.
 // @author       ceeprus
 // @icon         https://www.google.com/s2/favicons?sz=64&domain=x.com
@@ -84,6 +84,7 @@
     invert:         'M16 17.01V10h-2v7.01h-3L15 21l4-3.99h-3zM9 3L5 6.99h3V14h2V6.99h3L9 3z',
     fastRetweet:    'M7 2v11h3v9l7-12h-4l4-8z',
     hidePostVideo:  'M17 10.5V7c0-.55-.45-1-1-1H4c-.55 0-1 .45-1 1v10c0 .55.45 1 1 1h12c.55 0 1-.45 1-1v-3.5l4 4v-11l-4 4z',
+    loadAhead:      'M18 6.41 16.59 5 12 9.58 7.41 5 6 6.41l6 6zm0 6.59-1.41-1.41L12 16.17l-4.59-4.58L6 13l6 6z',
     nativePhotoMenu: 'M3 3h18v4H3V3zm0 6h18v2H3V9zm0 4h18v2H3v-2zm0 4h12v2H3v-2z',
     feedFilter:     'M4.25 5.61C6.27 8.2 10 13 10 13v6c0 .55.45 1 1 1h2c.55 0 1-.45 1-1v-6s3.72-4.8 5.74-7.39A.998.998 0 0 0 18.95 4H5.04c-.83 0-1.3.95-.79 1.61z',
     chevron:        'M3.543 8.96l1.414-1.42L12 14.59l7.043-7.05 1.414 1.42L12 17.41z',
@@ -108,6 +109,7 @@
   state.nativePhotoMenu = false; // right-clicking a photo opens the browser's menu, not X's
   state.hideAds = true; // hides promoted posts ("Ad from ...")
   state.feedFilter = false; // drops hidden posts from X's feed data instead of shrinking their rows
+  state.loadAhead = true; // asks X for the next page early while filtering, so scrolling never stalls
 
   // Hidden-row rules kept: each is a :has() rule the browser checks on every row, so far fewer than ids.
   // Past the cap the oldest rows drop their rule and size back up if they remount.
@@ -335,6 +337,8 @@
       { key: 'nativePhotoMenu', label: 'Browser menu on photos' },
       { key: 'feedFilter', label: 'Remove from feed',
         hint: 'Drops hidden posts and ads from the feed before X loads them, so they leave no gaps. Turning a filter off brings its posts back after a refresh.' },
+      { key: 'loadAhead', label: 'Load ahead',
+        hint: 'While a filter is on, asks X for more posts 8 screens before the end, so scrolling never waits on a load.' },
     ];
 
     inner.appendChild(buildGroup('Filters', 'filters', headingTextEl, filterRows, true));
@@ -575,7 +579,7 @@
   }
 
   function resetAll() {
-    Object.keys(state).forEach(k => { state[k] = k === 'hideAds'; }); // back to defaults
+    Object.keys(state).forEach(k => { state[k] = k === 'hideAds' || k === 'loadAhead'; }); // back to defaults
     Object.keys(sidebarHidden).forEach(k => { sidebarHidden[k] = false; });
     FILTERS.forEach(f => hiddenIds[f.key].clear());
     invertHidden.clear();
@@ -977,23 +981,29 @@
   // hiding still covers whatever reaches the page.
   const FEED_URL = /\/graphql\/[\w-]+\/(Home\w*Timeline|UserTweets\w*|UserMedia|Likes|SearchTimeline|List\w*Timeline|Bookmarks)(Query)?\b/;
   const unwrap = r => (r && r.tweet) || r; // TweetWithVisibilityResults wraps the tweet
+  // The post inside a timeline entry or module item: itemContent (x.com/i/api), or content (api.x.com relay feed).
+  const itemOf = c => c && (c.itemContent || (c.content && c.content.tweet_results ? c.content : null));
   function feedTweet(itemContent) {
     const r = unwrap(itemContent && itemContent.tweet_results && itemContent.tweet_results.result);
     return r && r.legacy ? r : null;
   }
   function dataHasMedia(t) {
-    const m = t && t.legacy && t.legacy.extended_entities && t.legacy.extended_entities.media;
-    return !!((m && m.length) || (t && t.card));
+    if (!t) return false;
+    const m = t.legacy && t.legacy.extended_entities && t.legacy.extended_entities.media;
+    const m2 = t.media_entities2; // relay feed
+    return !!((m && m.length) || (m2 && (m2.length || Object.keys(m2).length)) || t.card);
   }
   // The categories classify() reads from the page, plus the id the page shows (a repost's original post).
   function dataInfo(t) {
     const L = t.legacy;
-    const rt = unwrap(L.retweeted_status_result && L.retweeted_status_result.result);
+    const rsr = L.retweeted_status_result || L.retweeted_status_results; // relay feed: plural
+    const rt = unwrap(rsr && rsr.result);
     const retweets = !!(rt && rt.legacy);
     const inner = retweets ? rt : t;
-    const q = unwrap(inner.quoted_status_result && inner.quoted_status_result.result);
-    const quotes = !retweets && !!L.is_quote_status;
-    const replies = !retweets && !!L.in_reply_to_status_id_str;
+    const qsr = inner.quoted_status_result || inner.quoted_tweet_results; // relay feed: quoted_tweet_results
+    const q = unwrap(qsr && qsr.result);
+    const quotes = !retweets && !!(L.is_quote_status || t.quoted_tweet_results);
+    const replies = !retweets && !!(L.in_reply_to_status_id_str || t.reply_to_results); // relay feed: reply_to_results
     const media = dataHasMedia(inner) || dataHasMedia(q);
     return { id: inner.rest_id || t.rest_id, cats: { retweets, quotes, replies,
       posts: !retweets && !quotes && !replies, mediaposts: media, textonly: !media } };
@@ -1026,22 +1036,23 @@
     for (const e of entries) {
       const c = e.content || {};
       const promoted = /^promoted-/.test(e.entryId || '');
-      if (c.itemContent) {
-        const t = feedTweet(c.itemContent);
-        if (t && dropPost(t, promoted || !!c.itemContent.promotedMetadata, false, anyOn)) {
+      const ic = itemOf(c);
+      if (ic) {
+        const t = feedTweet(ic);
+        if (t && dropPost(t, promoted || !!ic.promotedMetadata, false, anyOn)) {
           keep.delete(e); lastDropped = e; changed = true;
         }
       } else if (Array.isArray(c.items)) { // a conversation: a reply and the posts it answers
-        const ts = c.items.map(it => feedTweet(it.item && it.item.itemContent));
+        const ts = c.items.map(it => feedTweet(itemOf(it.item)));
         if (!ts.some(Boolean)) continue;
         const thread = isOn('replies') && ts.some(t => t && dataInfo(t).cats.replies);
-        const items = c.items.filter((it, i) => !(ts[i] && dropPost(ts[i], !!it.item.itemContent.promotedMetadata, thread, anyOn)));
+        const items = c.items.filter((it, i) => !(ts[i] && dropPost(ts[i], !!itemOf(it.item).promotedMetadata, thread, anyOn)));
         if (!items.length) { keep.delete(e); lastDropped = e; changed = true; }
         else if (items.length !== c.items.length) { c.items = items; changed = true; }
       }
     }
     if (!changed) return null;
-    const isPost = e => { const c = e.content || {}; return !!(c.itemContent || c.items); };
+    const isPost = e => { const c = e.content || {}; return !!(itemOf(c) || c.items); };
     if (lastDropped && !entries.some(e => keep.has(e) && isPost(e))) keep.add(lastDropped);
     return entries.filter(e => keep.has(e));
   }
@@ -1059,7 +1070,7 @@
         o.instructions = o.instructions.filter(ins => {
           // A profile's pinned post comes as its own instruction; it also shows unpinned further down.
           if (ins.type === 'TimelinePinEntry' && !state.invert && isOn('pinned')) {
-            const t = ins.entry && feedTweet(ins.entry.content && ins.entry.content.itemContent);
+            const t = ins.entry && feedTweet(itemOf(ins.entry.content));
             if (t) {
               const id = dataInfo(t).id;
               addCapped(seen.pinned, id); addCapped(hiddenIds.pinned, id);
@@ -1274,13 +1285,14 @@
   }, true);
 
   // New app: X asks for the next page once, 1.75 screens before the end. With most rows hidden that is
-  // too late and scrolling stalls at the bottom while the page loads, so ask from 4 screens out.
+  // too late and scrolling stalls at the bottom while the page loads, so ask from 8 screens out
+  // ("Remove from feed" makes each page shorter, so a nearer trigger still stalls).
   // X ignores the call while that page is already loading.
   let filtering = false;
   let lastLoadAhead = 0;
   function loadAhead() {
-    if (!filtering || Date.now() - lastLoadAhead < 500) return;
-    if (document.documentElement.scrollHeight - scrollY - innerHeight > innerHeight * 4) return;
+    if (!filtering || !state.loadAhead || Date.now() - lastLoadAhead < 500) return;
+    if (document.documentElement.scrollHeight - scrollY - innerHeight > innerHeight * 8) return;
     const row = document.querySelector('main li[data-index]');
     if (!row) return; // old app
     const raw = row.wrappedJSObject || row; // Firefox sandbox hides the page's React keys
