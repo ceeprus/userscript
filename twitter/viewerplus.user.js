@@ -1,13 +1,13 @@
 // ==UserScript==
 // @name         Twitter Viewer +
 // @namespace    https://github.com/ceeprus
-// @version      1.44
-// @description  Adds a panel to X profiles that hides pinned posts, replies, quotes, retweets, plain posts, media posts or text-only posts, each with a live count. Also has toggles for compact media, hiding post text, media or the engagement bar, a "show only checked" mode, fast retweets, hiding "Post Video" from the video menu, and the browser's own right-click menu on photos. Matches your X theme and accent colour.
+// @version      1.46
+// @description  Adds a panel to X profiles that hides pinned posts, replies, quotes, retweets, plain posts, media posts or text-only posts, each with a live count. Hides promoted posts. Also has toggles for compact media, hiding post text, media or the engagement bar, a "show only checked" mode, fast retweets, hiding "Post Video" from the video menu, and the browser's own right-click menu on photos. Matches your X theme and accent colour.
 // @author       ceeprus
 // @icon         https://www.google.com/s2/favicons?sz=64&domain=x.com
 // @match        https://x.com/*
 // @match        https://twitter.com/*
-// @run-at       document-idle
+// @run-at       document-start
 // @grant        GM_getValue
 // @grant        GM_setValue
 // @license      MIT
@@ -25,6 +25,7 @@
   const BODY_ID    = 'cee-vp-body';
   const TITLE_ID   = 'cee-vp-title';
   const TITLE_TEXT = 'Twitter Viewer +';
+  const DOCK_ID    = 'cee-vp-dock';
   const STORE_KEY  = 'cee-vp-state';
 
   // X sets its font per-element, not on a parent, so apply Chirp explicitly (else serif).
@@ -45,26 +46,25 @@
   const MEDIA_SEL = '[data-testid="tweetPhoto"], [data-testid="videoComponent"], ' +
                     '[data-testid="card.wrapper"], [data-testid="card.layoutLarge.media"], ' +
                     '[data-href] > article [data-slot="xds-context-menu-trigger"], [data-href] > article video, ' +
-                    '[data-href] > article a[href^="https://t.co/"]:has(img)';
-  const VIDEO_SEL = '[data-testid="videoPlayer"], video';
-  const COMPACT_MEDIA_MAX = '120px';
+                    '[data-href] > article a[href^="https://t.co/"]:has(img), [data-href] > article a:has(> [style*="aspect-ratio"])';
+  const COMPACT_MEDIA_MAX = 120; // px tall
 
-  // Whole-tweet filters (shown with a live hidden/total counter).
+  // Whole-post filters, each with a hidden/total count. Pinned goes last because its row hides off a profile.
   const FILTERS = [
-    { key: 'pinned',     label: 'Hide Pinned post' },
+    { key: 'posts',      label: 'Hide just posts' },
     { key: 'replies',    label: 'Hide replies' },
     { key: 'quotes',     label: 'Hide quote retweets' },
     { key: 'retweets',   label: 'Hide retweets' },
-    { key: 'posts',      label: 'Hide just posts' },
     { key: 'mediaposts', label: 'Hide media posts' },
     { key: 'textonly',   label: 'Hide text-only posts' },
+    { key: 'pinned',     label: 'Hide Pinned post' },
   ];
 
-  // Per-tweet modifiers (act on parts of each tweet, not whole-tweet hiding).
+  // Display modifiers: change parts of each post.
   const MODIFIERS = [
-    { key: 'compact',        label: 'Compact posts' },
-    { key: 'hideText',       label: 'Hide post text' },
+    { key: 'compact',        label: 'Compact media' },
     { key: 'hideMedia',      label: 'Hide media' },
+    { key: 'hideText',       label: 'Hide post text' },
     { key: 'hideEngagement', label: 'Hide engagement bar' },
   ];
 
@@ -78,13 +78,17 @@
     mediaposts:     'M3 5.5C3 4.119 4.119 3 5.5 3h13C19.881 3 21 4.119 21 5.5v13c0 1.381-1.119 2.5-2.5 2.5h-13C4.119 21 3 19.881 3 18.5v-13zM5.5 5c-.276 0-.5.224-.5.5v9.086l3-3 3 3 5-5 3 3V5.5c0-.276-.224-.5-.5-.5h-13zM19 15.414l-3-3-5 5-3-3-3 3V18.5c0 .276.224.5.5.5h13c.276 0 .5-.224.5-.5v-3.086zM9.75 7C8.784 7 8 7.784 8 8.75s.784 1.75 1.75 1.75 1.75-.784 1.75-1.75S10.716 7 9.75 7z',
     textonly:       'M14 17H4v2h10v-2zm6-8H4v2h16V9zM4 15h16v-2H4v2zM4 5v2h16V5H4z',
     compact:        'M7.41 18.59L8.83 20 12 16.83 15.17 20l1.41-1.41L12 14l-4.59 4.59zm9.18-13.18L15.17 4 12 7.17 8.83 4 7.41 5.41 12 10l4.59-4.59z',
-    hideText:       'M14 17H4v2h10v-2zm6-8H4v2h16V9zM4 15h16v-2H4v2zM4 5v2h16V5H4z',
-    hideMedia:      'M3 5.5C3 4.119 4.119 3 5.5 3h13C19.881 3 21 4.119 21 5.5v13c0 1.381-1.119 2.5-2.5 2.5h-13C4.119 21 3 19.881 3 18.5v-13zM5.5 5c-.276 0-.5.224-.5.5v9.086l3-3 3 3 5-5 3 3V5.5c0-.276-.224-.5-.5-.5h-13zM19 15.414l-3-3-5 5-3-3-3 3V18.5c0 .276.224.5.5.5h13c.276 0 .5-.224.5-.5v-3.086zM9.75 7C8.784 7 8 7.784 8 8.75s.784 1.75 1.75 1.75 1.75-.784 1.75-1.75S10.716 7 9.75 7z',
+    hideText:       'M3.27 5 2 6.27l6.97 6.97L6.5 19h3l1.57-3.66L16.73 21 18 19.73 3.55 5.27 3.27 5zM6 5v.18L8.82 8h2.4l-.72 1.68 2.1 2.1L14.21 8H20V5H6z',
+    hideMedia:      'M21 5c0-1.1-.9-2-2-2H5.83L21 18.17V5zM2.81 2.81 1.39 4.22 3 5.83V19c0 1.1.9 2 2 2h13.17l1.61 1.61 1.41-1.41L2.81 2.81zM6 17l3-4 2.25 3 .82-1.1 2.1 2.1H6z',
     hideEngagement: 'M16.697 5.5c-1.222-.06-2.679.51-3.89 2.16l-.805 1.09-.806-1.09C9.984 6.01 8.526 5.44 7.304 5.5c-1.243.07-2.349.78-2.91 1.91-.552 1.12-.633 2.78.479 4.82 1.074 1.97 3.257 4.27 7.129 6.61 3.87-2.34 6.052-4.64 7.126-6.61 1.111-2.04 1.03-3.7.477-4.82-.561-1.13-1.666-1.84-2.908-1.91zm4.187 7.69c-1.351 2.48-4.001 5.12-8.379 7.67l-.503.3-.504-.3c-4.379-2.55-7.029-5.19-8.382-7.67-1.36-2.5-1.41-4.86-.514-6.67.887-1.79 2.647-2.91 4.601-3.01 1.651-.09 3.368.56 4.798 2.01 1.429-1.45 3.146-2.1 4.796-2.01 1.954.1 3.714 1.22 4.601 3.01.896 1.81.846 4.17-.514 6.67z',
     invert:         'M16 17.01V10h-2v7.01h-3L15 21l4-3.99h-3zM9 3L5 6.99h3V14h2V6.99h3L9 3z',
     fastRetweet:    'M7 2v11h3v9l7-12h-4l4-8z',
     hidePostVideo:  'M17 10.5V7c0-.55-.45-1-1-1H4c-.55 0-1 .45-1 1v10c0 .55.45 1 1 1h12c.55 0 1-.45 1-1v-3.5l4 4v-11l-4 4z',
     nativePhotoMenu: 'M3 3h18v4H3V3zm0 6h18v2H3V9zm0 4h18v2H3v-2zm0 4h12v2H3v-2z',
+    feedFilter:     'M4.25 5.61C6.27 8.2 10 13 10 13v6c0 .55.45 1 1 1h2c.55 0 1-.45 1-1v-6s3.72-4.8 5.74-7.39A.998.998 0 0 0 18.95 4H5.04c-.83 0-1.3.95-.79 1.61z',
+    chevron:        'M3.543 8.96l1.414-1.42L12 14.59l7.043-7.05 1.414 1.42L12 17.41z',
+    reset:          'M17.65 6.35C16.2 4.9 14.21 4 12 4c-4.42 0-7.99 3.58-7.99 8s3.57 8 7.99 8c3.73 0 6.84-2.55 7.73-6h-2.08c-.82 2.33-3.04 4-5.65 4-3.31 0-6-2.69-6-6s2.69-6 6-6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z',
+    hideAds:        'M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zM4 12c0-4.42 3.58-8 8-8 1.85 0 3.55.63 4.9 1.69L5.69 16.9C4.63 15.55 4 13.85 4 12zm8 8c-1.85 0-3.55-.63-4.9-1.69L18.31 7.1C19.37 8.45 20 10.15 20 12c0 4.42-3.58 8-8 8z',
   };
 
   // Toggle state + cumulative id sets so counters survive node recycling. The sets are capped so
@@ -94,11 +98,16 @@
   const seen      = {}; // ids ever classified into a filter
   const hiddenIds = {}; // ids actually hidden while a filter was on
   FILTERS.forEach(f => { state[f.key] = false; seen[f.key] = new Set(); hiddenIds[f.key] = new Set(); });
+  const allSeen      = new Set(); // every post id classified, for the "Show only checked" count
+  const invertHidden = new Set(); // ids hidden by "Show only checked" under the current filter set
+  let lastInvertSig  = false;
   MODIFIERS.forEach(m => { state[m.key] = false; });
-  state.invert = false; // when on, filters become "show only checked" instead of "hide checked"
-  state.fastRetweet = false; // when on, the repost button confirms instantly, skipping the Quote menu
-  state.hidePostVideo = false; // when on, removes "Post Video" from the video right-click menu
-  state.nativePhotoMenu = false; // when on, right-clicking a photo opens the browser's menu, not X's
+  state.invert = false; // filters become "show only checked" instead of "hide checked"
+  state.fastRetweet = false; // the repost button confirms instantly, skipping the Quote menu
+  state.hidePostVideo = false; // removes "Post Video" from the video right-click menu
+  state.nativePhotoMenu = false; // right-clicking a photo opens the browser's menu, not X's
+  state.hideAds = true; // hides promoted posts ("Ad from ...")
+  state.feedFilter = false; // drops hidden posts from X's feed data instead of shrinking their rows
 
   // Hidden-row rules kept: each is a :has() rule the browser checks on every row, so far fewer than ids.
   // Past the cap the oldest rows drop their rule and size back up if they remount.
@@ -120,8 +129,10 @@
   }
 
   let collapsed       = false; // panel minimised
+  const sidebarHidden = { people: false, trends: false }; // sidebar boxes folded into chips
   const groupCollapsed = { filters: false, display: false, tools: false }; // each section's minimise state
   let activeProfile   = null;  // handle of the profile the counters currently belong to
+  let activeHomeTab   = null;  // home feed tab the counters belong to
   let textWasActive   = false; // whether hide-post-text ran last pass (so we can undo "Show more")
   let filtersWereActive = false; // ran the tweet-hiding pass last time (so we can restore once)
   let modsWereActive    = false; // ran the modifier pass last time (so we can restore once)
@@ -137,6 +148,9 @@
     if (saved.groups && typeof saved.groups === 'object') Object.keys(groupCollapsed).forEach(k => {
       if (typeof saved.groups[k] === 'boolean') groupCollapsed[k] = saved.groups[k];
     });
+    if (saved.sidebar && typeof saved.sidebar === 'object') Object.keys(sidebarHidden).forEach(k => {
+      if (typeof saved.sidebar[k] === 'boolean') sidebarHidden[k] = saved.sidebar[k];
+    });
   }
 
   function saveState() {
@@ -144,25 +158,130 @@
       if (typeof GM_setValue !== 'function') return;
       const toggles = {};
       Object.keys(state).forEach(k => { toggles[k] = state[k]; });
-      GM_setValue(STORE_KEY, { toggles, collapsed, groups: groupCollapsed });
+      GM_setValue(STORE_KEY, { toggles, collapsed, groups: groupCollapsed, sidebar: sidebarHidden });
     } catch (e) {}
   }
 
+  // Sidebar modules the panel sits above: people modules first (single-post pages lead with "Relevant
+  // people"), then trends, since the home sidebar sometimes has only news and trends.
+  const PEOPLE = ['you might like', 'who to follow', 'relevant people'];
+  const TRENDS = ["what's happening", 'trending now', 'trends for you'];
+  const HEAD_SEL = 'aside section h2, aside[role="complementary"] [role="heading"], [data-testid="sidebarColumn"] [role="heading"]';
+  const headName = h => h.textContent.trim().toLowerCase().replace(/\u2019/g, "'");
+  // The sidebar module whose heading is in the list (new app: a rounded <section> with an <h2>).
+  // Falls back to a markup marker (new app), so other languages and renamed headings still match.
+  const MARKERS = { people: 'main + aside section:has([data-who-to-follow])', trends: 'main + aside section:has(a[href^="/i/trending/"])' };
+  function findModule(list, heads = document.querySelectorAll(HEAD_SEL), marker) {
+    const h = Array.from(heads).find(x => list.includes(headName(x)));
+    if (h) return { section: h.closest('section, aside') || h.parentElement, label: h.textContent.trim() };
+    const sec = marker && document.querySelector(marker);
+    const sh = sec && sec.querySelector('h2, [role="heading"]');
+    return sec ? { section: sec, label: sh ? sh.textContent.trim() : '' } : null;
+  }
   function findSection() {
     const aside = document.querySelector('aside[aria-label="Who to follow"]');
     if (aside) return aside;
-    // Other named sidebar modules; single-post pages lead with "Relevant people".
-    const wanted = ['you might like', 'who to follow', 'relevant people'];
-    // New app: each sidebar module is a rounded <section> with an <h2>.
-    for (const h of document.querySelectorAll('aside section h2')) {
-      if (wanted.includes(h.textContent.trim().toLowerCase())) return h.closest('section');
+    const heads = document.querySelectorAll(HEAD_SEL);
+    const m = findModule(PEOPLE, heads, MARKERS.people) || findModule(TRENDS, heads, MARKERS.trends);
+    return m && m.section;
+  }
+
+  // X's sidebar footer (Terms, Privacy, Cookies, ... and the X Corp. line): always hidden, no toggle.
+  // The climb stops below anything that also holds a module, the search box or the timeline.
+  function hideFooter() {
+    // The exact Terms page: a substring match also hits handles such as /toshi in the sidebar or search results.
+    // The last one: the footer ends the page, and a profile bio can link /tos before it.
+    const link = Array.from(document.querySelectorAll('a[href*="tos"]'))
+      .findLast(l => /^\/(?:[a-z]{2}(?:-[a-z]+)?\/)?tos\/?$/i.test(l.pathname) && /(^|\.)(x|twitter)\.com$/.test(l.hostname) &&
+        !l.closest('[role="dialog"], [data-testid="primaryColumn"], article, li[data-index]'));
+    if (!link) return;
+    let node = link;
+    while (node.parentElement && node.parentElement !== document.body &&
+           !node.parentElement.querySelector('section, h2, [role="heading"], input, main, [data-testid="primaryColumn"], #' + BOX_ID)) {
+      node = node.parentElement;
     }
-    const headings = document.querySelectorAll(
-      'aside[role="complementary"] [role="heading"], [data-testid="sidebarColumn"] [role="heading"]');
-    for (const h of headings) {
-      if (wanted.includes(h.textContent.trim().toLowerCase())) return h.closest('aside') || h.parentElement;
+    if (node.style.display !== 'none') node.style.display = 'none';
+  }
+
+  // "You might like" and "What's happening" can fold into chips (arrow points right while folded), kept across visits.
+  // A card that also holds the panel, the search box or the timeline is never hidden.
+  function sidebarCards() {
+    const heads = document.querySelectorAll(HEAD_SEL);
+    const out = {};
+    for (const [key, list] of [['people', PEOPLE], ['trends', TRENDS]]) {
+      const m = findModule(list, heads, MARKERS[key]);
+      if (!m || !m.label) continue;
+      const card = findCard(m.section);
+      if (card.querySelector('#' + BOX_ID + ', #' + DOCK_ID + ', input, main')) continue;
+      out[key] = { card, label: m.label };
     }
-    return null;
+    return out;
+  }
+
+  function setSidebarHidden(key, hide) {
+    sidebarHidden[key] = hide;
+    saveState();
+    applySidebar();
+  }
+
+  // A round icon button; click, Enter and Space all run it.
+  function iconButton(cls, label, icon, onPress) {
+    const btn = document.createElement('div');
+    btn.className = cls;
+    btn.setAttribute('role', 'button');
+    btn.setAttribute('aria-label', label);
+    btn.tabIndex = 0;
+    btn.innerHTML = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" style="fill:currentColor">' +
+      '<path d="' + ICONS[icon] + '"/></svg>';
+    const run = (e) => { e.preventDefault(); e.stopPropagation(); onPress(); };
+    btn.addEventListener('click', run);
+    btn.addEventListener('keydown', (e) => { if (e.key === ' ' || e.key === 'Enter') run(e); });
+    return btn;
+  }
+
+  // Writes only on change: the body observer re-runs this pass after every DOM write.
+  function applySidebar() {
+    const cards = sidebarCards();
+    Object.keys(cards).forEach(key => {
+      const { card, label } = cards[key];
+      const display = sidebarHidden[key] ? 'none' : '';
+      if (card.style.display !== display) card.style.display = display;
+      if (!card.querySelector(':scope > .cee-vp-fold')) {
+        if (getComputedStyle(card).position === 'static') card.style.position = 'relative';
+        card.appendChild(iconButton('cee-vp-fold', 'Hide ' + label, 'chevron', () => setSidebarHidden(key, true)));
+      }
+    });
+
+    const hidden = Object.keys(cards).filter(k => sidebarHidden[k]);
+    let dock = document.getElementById(DOCK_ID);
+    if (!hidden.length) { if (dock) dock.remove(); return; }
+    const box = document.getElementById(BOX_ID);
+    const sig = hidden.map(k => cards[k].label).join('|') + '|' + (box ? box.dataset.theme + box.dataset.ink : '');
+    if (!dock || dock.dataset.sig !== sig) {
+      if (dock) dock.remove();
+      dock = document.createElement('div');
+      dock.id = DOCK_ID;
+      dock.dataset.sig = sig;
+      Object.assign(dock.style, { display: 'flex', gap: '12px', marginBottom: '16px', fontFamily: FONT_STACK, userSelect: 'none' });
+      const look = getComputedStyle(box || cards[hidden[0]].card); // chips copy the panel's own look
+      hidden.forEach(k => {
+        const chip = iconButton('cee-vp-chip', 'Show ' + cards[k].label, 'chevron', () => setSidebarHidden(k, false));
+        const text = document.createElement('span');
+        text.textContent = cards[k].label;
+        Object.assign(text.style, { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' });
+        chip.prepend(text);
+        Object.assign(chip.style, {
+          flex: '1 1 0', minWidth: '0', minHeight: '44px', boxSizing: 'border-box', padding: '0 14px',
+          display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px',
+          backgroundColor: look.backgroundColor, border: look.borderTopWidth + ' solid ' + look.borderTopColor,
+          borderRadius: look.borderTopLeftRadius, color: look.color, fontSize: '15px', fontWeight: '700',
+        });
+        dock.appendChild(chip);
+      });
+    }
+    // Right under the panel, or where the first hidden card sits when there is no panel.
+    if (box) { if (dock.previousElementSibling !== box) box.after(dock); }
+    else if (dock.nextElementSibling !== cards[hidden[0]].card) cards[hidden[0]].card.before(dock);
   }
 
   function findHeadingTextEl(section) {
@@ -187,6 +306,7 @@
     const box = document.createElement('div');
     box.id = BOX_ID;
     box.dataset.theme = themeKey();
+    if (headingTextEl) box.dataset.ink = getComputedStyle(headingTextEl).color;
     Object.assign(box.style, {
       backgroundColor: ref.backgroundColor,
       border: ref.borderTopWidth + ' solid ' + ref.borderTopColor,
@@ -195,29 +315,79 @@
       // currentColor for the focus rings; text and icons set their own colours
       color: headingTextEl ? getComputedStyle(headingTextEl).color : getComputedStyle(document.body).color,
       marginBottom: '16px', padding: '12px 16px', boxSizing: 'border-box',
+      userSelect: 'none', WebkitUserSelect: 'none', // a panel of controls, not text to copy
     });
 
     box.appendChild(buildHeader(headingTextEl));
 
-    const body = document.createElement('div');
+    const inner = document.createElement('div');
+    inner.style.paddingTop = '12px';
+    const body = collapsible(inner, collapsed);
     body.id = BODY_ID;
-    if (collapsed) body.style.display = 'none';
 
+    // Ads are a filter with a count, but "Show only checked" never applies to them.
+    const filterRows = FILTERS.concat(
+      { key: 'hideAds', label: 'Hide ads' },
+      { key: 'invert',  label: 'Show only checked' });
     const tools = [
-      { key: 'invert',        label: 'Show only checked' },
       { key: 'fastRetweet',   label: 'Fast retweet' },
       { key: 'hidePostVideo', label: 'Hide Post Video' },
       { key: 'nativePhotoMenu', label: 'Browser menu on photos' },
+      { key: 'feedFilter', label: 'Remove from feed',
+        hint: 'Drops hidden posts and ads from the feed before X loads them, so they leave no gaps. Turning a filter off brings its posts back after a refresh.' },
     ];
 
-    body.appendChild(buildGroup('Filters', 'filters', headingTextEl, FILTERS, true));
-    body.appendChild(buildSeparator(ref));
-    body.appendChild(buildGroup('Display', 'display', headingTextEl, MODIFIERS, false));
-    body.appendChild(buildSeparator(ref));
-    body.appendChild(buildGroup('Tools', 'tools', headingTextEl, tools, false));
+    inner.appendChild(buildGroup('Filters', 'filters', headingTextEl, filterRows, true));
+    inner.appendChild(buildSeparator(ref));
+    inner.appendChild(buildGroup('Display', 'display', headingTextEl, MODIFIERS, false));
+    inner.appendChild(buildSeparator(ref));
+    inner.appendChild(buildGroup('Tools', 'tools', headingTextEl, tools, false));
 
     box.appendChild(body);
     return box;
+  }
+
+  // Panel motion: sections open and close as an accordion so the rows below slide instead of jumping,
+  // and a new checkmark scales in. Off under reduced motion.
+  const panelStyle = document.createElement('style');
+  panelStyle.textContent =
+    '.cee-vp-collapse{display:grid;grid-template-rows:1fr}' +
+    '.cee-vp-collapse[data-closed]{grid-template-rows:0fr}' +
+    '.cee-vp-collapse>*{min-height:0;overflow:clip}' +
+    '.cee-vp-collapse:not([data-closed])>*{overflow-clip-margin:4px}' + // room for the focus rings
+    '#' + BOX_ID + ' [data-counter]{font-variant-numeric:tabular-nums}' +
+    // The controls are divs, so they get an explicit focus ring. Hover lifts muted icons and empty boxes to
+    // the panel's text colour (inline styles hold the resting colour, hence !important).
+    '#' + BOX_ID + ' [role="button"]:focus-visible,#' + BOX_ID + ' [role="checkbox"]:focus-visible' +
+      '{outline:2px solid currentColor;outline-offset:2px;border-radius:4px}' +
+    '.cee-vp-fold{position:absolute;top:10px;right:10px;width:32px;height:32px;display:flex;align-items:center;' +
+      'justify-content:center;border-radius:9999px;cursor:pointer;color:inherit;opacity:.6;z-index:1}' +
+    '.cee-vp-chip{cursor:pointer}.cee-vp-chip svg{opacity:.6;flex:0 0 auto;transform:rotate(-90deg)}' +
+    '.cee-vp-fold:focus-visible,.cee-vp-chip:focus-visible{outline:2px solid currentColor;outline-offset:2px}' +
+    '@media (hover:hover) and (pointer:fine){.cee-vp-fold:hover,.cee-vp-chip:hover svg{opacity:1}}' +
+    '@media (hover:hover) and (pointer:fine){' +
+      '#' + BOX_ID + ' [role="button"]:hover,#' + BOX_ID + ' [role="button"]:hover>span,' +
+        '#' + BOX_ID + ' .cee-vp-head:hover [aria-label="Minimise panel"]{color:inherit!important}' +
+      '#' + BOX_ID + ' label:hover [aria-checked="false"]{border-color:currentColor!important}}' +
+    '@keyframes cee-vp-check{from{transform:scale(.8);opacity:0}}' +
+    '@media (prefers-reduced-motion:no-preference){' +
+      '.cee-vp-collapse{transition:grid-template-rows 200ms cubic-bezier(0.22,1,0.36,1)}' +
+      '.cee-vp-check{animation:cee-vp-check 160ms cubic-bezier(0.22,1,0.36,1)}' +
+      '#' + BOX_ID + ' [role="checkbox"]{transition:background-color .15s ease,border-color .15s ease,transform 160ms cubic-bezier(0.22,1,0.36,1)}' +
+      '#' + BOX_ID + ' [role="checkbox"]:active{transform:scale(.9)}}';
+
+  // A grid row animating 0fr to 1fr, so the content keeps its natural height. Closed content is inert.
+  // The extra wrapper has no padding: a padded grid item can't shrink below its padding.
+  function collapsible(content, closed) {
+    const clip = document.createElement('div');
+    clip.className = 'cee-vp-collapse';
+    setClosed(clip, closed);
+    clip.appendChild(document.createElement('div')).appendChild(content);
+    return clip;
+  }
+  function setClosed(clip, closed) {
+    clip.toggleAttribute('data-closed', closed);
+    clip.inert = closed;
   }
 
   function buildSeparator(ref) {
@@ -231,8 +401,8 @@
     const wrap = document.createElement('div');
 
     const rows = document.createElement('div');
-    Object.assign(rows.style, { display: 'flex', flexDirection: 'column', gap: '10px' });
-    if (groupCollapsed[key]) rows.style.display = 'none';
+    Object.assign(rows.style, { display: 'flex', flexDirection: 'column', gap: '6px', paddingTop: '8px' });
+    const clip = collapsible(rows, groupCollapsed[key]);
     items.forEach(it => rows.appendChild(buildRow(it, headingTextEl, withCounter)));
 
     const head = document.createElement('div');
@@ -241,7 +411,7 @@
     head.tabIndex = 0;
     Object.assign(head.style, {
       display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-      cursor: 'pointer', marginBottom: groupCollapsed[key] ? '0' : '10px', userSelect: 'none',
+      cursor: 'pointer',
     });
 
     const label = document.createElement('span');
@@ -254,7 +424,7 @@
     Object.assign(chev.style, { flex: '0 0 auto', display: 'flex', alignItems: 'center', color: MUTED });
     chev.innerHTML = '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" ' +
       'style="transition:transform .15s ease;fill:currentColor">' +
-      '<path d="M3.543 8.96l1.414-1.42L12 14.59l7.043-7.05 1.414 1.42L12 17.41z"/></svg>';
+      '<path d="' + ICONS.chevron + '"/></svg>';
     const svg = chev.firstChild;
     const applyChev = () => { svg.style.transform = groupCollapsed[key] ? 'rotate(-90deg)' : 'rotate(0deg)'; };
     applyChev();
@@ -263,8 +433,7 @@
       e.preventDefault();
       e.stopPropagation();
       groupCollapsed[key] = !groupCollapsed[key];
-      rows.style.display = groupCollapsed[key] ? 'none' : 'flex';
-      head.style.marginBottom = groupCollapsed[key] ? '0' : '10px';
+      setClosed(clip, groupCollapsed[key]);
       head.setAttribute('aria-expanded', String(!groupCollapsed[key]));
       applyChev();
       saveState();
@@ -273,22 +442,22 @@
     head.addEventListener('keydown', (e) => { if (e.key === ' ' || e.key === 'Enter') toggle(e); });
 
     head.append(label, chev);
-    wrap.append(head, rows);
+    wrap.append(head, clip);
     return wrap;
   }
 
   // Header: title + (reset, minimise) controls on the right.
   function buildHeader(headingTextEl) {
     const header = document.createElement('div');
+    header.className = 'cee-vp-head';
     Object.assign(header.style, {
-      display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-      marginBottom: collapsed ? '0' : '12px',
+      display: 'flex', alignItems: 'center', justifyContent: 'space-between', cursor: 'pointer',
     });
 
     const title = document.createElement('div');
     title.id = TITLE_ID;
     title.textContent = TITLE_TEXT;
-    Object.assign(title.style, { cursor: 'default', userSelect: 'text', WebkitUserSelect: 'text', minWidth: '0' });
+    title.style.minWidth = '0';
     if (headingTextEl) {
       const h = getComputedStyle(headingTextEl);
       Object.assign(title.style, {
@@ -299,8 +468,11 @@
 
     const controls = document.createElement('div');
     Object.assign(controls.style, { flex: '0 0 auto', display: 'flex', alignItems: 'center' });
-    controls.append(buildReset(headingTextEl ? getComputedStyle(headingTextEl).color : getComputedStyle(document.body).color), buildMinimize(header));
+    const minimize = buildMinimize(header);
+    controls.append(buildReset(), minimize);
 
+    // The whole header minimises the panel, like a section heading; the buttons handle their own clicks.
+    header.addEventListener('click', (e) => { if (!controls.contains(e.target)) minimize.click(); });
     header.append(title, controls);
     return header;
   }
@@ -317,7 +489,7 @@
     });
     btn.innerHTML = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" ' +
       'style="transition:transform .15s ease;fill:currentColor">' +
-      '<path d="M3.543 8.96l1.414-1.42L12 14.59l7.043-7.05 1.414 1.42L12 17.41z"/></svg>';
+      '<path d="' + ICONS.chevron + '"/></svg>';
     const svg = btn.firstChild;
     const apply = () => { svg.style.transform = collapsed ? 'rotate(-90deg)' : 'rotate(0deg)'; };
     apply();
@@ -329,8 +501,7 @@
       apply();
       btn.setAttribute('aria-expanded', String(!collapsed));
       const body = document.getElementById(BODY_ID);
-      if (body) body.style.display = collapsed ? 'none' : '';
-      header.style.marginBottom = collapsed ? '0' : '12px';
+      if (body) setClosed(body, collapsed);
       saveState();
     };
     btn.addEventListener('click', toggle);
@@ -353,9 +524,11 @@
     const themedColor = headingTextEl ? getComputedStyle(headingTextEl).color : '#e7e9ea';
 
     const row = document.createElement('label');
+    row.dataset.row = item.key;
+    if (item.hint) row.title = item.hint;
     Object.assign(row.style, {
       display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-      width: '100%', cursor: 'pointer',
+      width: '100%', minHeight: '24px', cursor: 'pointer',
     });
 
     const left = document.createElement('span');
@@ -368,14 +541,14 @@
     text.textContent = item.label;
     Object.assign(text.style, {
       fontFamily: FONT_STACK, fontSize: '15px', fontWeight: '700', lineHeight: '20px',
-      color: themedColor, userSelect: 'text', WebkitUserSelect: 'text',
+      color: themedColor,
     });
     left.append(text);
 
     if (withCounter) {
       const counter = document.createElement('span');
       counter.dataset.counter = item.key;
-      counter.textContent = '(0/0)';
+      counter.textContent = '';
       Object.assign(counter.style, { fontSize: '13px', color: MUTED, whiteSpace: 'nowrap' });
       left.append(counter);
     }
@@ -384,42 +557,34 @@
     row.append(left, box);
     // A <label> only forwards clicks to real form controls, and the box is a div.
     row.addEventListener('click', (e) => {
-      if (box.contains(e.target) || String(window.getSelection())) return; // a drag that selected text is not a click
+      if (box.contains(e.target)) return;
       box.click();
     });
     return row;
   }
 
   // "Reset all" as a refresh-icon button (sits left of the minimise chevron in the header).
-  function buildReset(hoverColor) {
-    const btn = document.createElement('div');
-    btn.setAttribute('role', 'button');
-    btn.setAttribute('aria-label', 'Reset all');
+  function buildReset() {
+    const btn = iconButton('', 'Reset all', 'reset', resetAll);
     btn.title = 'Reset all';
-    btn.tabIndex = 0;
     Object.assign(btn.style, {
       flex: '0 0 auto', marginLeft: '8px', padding: '2px', cursor: 'pointer',
       color: MUTED, display: 'flex', alignItems: 'center',
     });
-    btn.innerHTML = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" style="fill:currentColor">' +
-      '<path d="M17.65 6.35C16.2 4.9 14.21 4 12 4c-4.42 0-7.99 3.58-7.99 8s3.57 8 7.99 8c3.73 0 6.84-2.55 7.73-6h-2.08c-.82 2.33-3.04 4-5.65 4-3.31 0-6-2.69-6-6s2.69-6 6-6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z"/></svg>';
-    btn.addEventListener('mouseenter', () => { btn.style.color = hoverColor; });
-    btn.addEventListener('mouseleave', () => { btn.style.color = MUTED; });
-
-    const run = (e) => { e.preventDefault(); e.stopPropagation(); resetAll(); };
-    btn.addEventListener('click', run);
-    btn.addEventListener('keydown', (e) => { if (e.key === ' ' || e.key === 'Enter') run(e); });
     return btn;
   }
 
   function resetAll() {
-    Object.keys(state).forEach(k => { state[k] = false; });
+    Object.keys(state).forEach(k => { state[k] = k === 'hideAds'; }); // back to defaults
+    Object.keys(sidebarHidden).forEach(k => { sidebarHidden[k] = false; });
     FILTERS.forEach(f => hiddenIds[f.key].clear());
+    invertHidden.clear();
     hiddenRows.clear();
     saveState();
     const box = document.getElementById(BOX_ID);
     if (box) box.remove();
     ensureBox();
+    applySidebar();
     applyFilters();
   }
 
@@ -483,16 +648,16 @@
       flex: '0 0 auto', width: '20px', height: '20px', marginLeft: '12px',
       borderRadius: '4px', boxSizing: 'border-box',
       display: 'flex', alignItems: 'center', justifyContent: 'center',
-      cursor: 'pointer', transition: 'background-color .15s ease, border-color .15s ease',
+      cursor: 'pointer',
     });
 
-    const render = () => {
+    const render = (animate) => {
       const accent = accentColors();
       box.setAttribute('aria-checked', String(state[key]));
       box.style.border = '2px solid ' + (state[key] ? accent.bg : MUTED);
       box.style.backgroundColor = state[key] ? accent.bg : 'transparent';
       box.innerHTML = state[key]
-        ? '<svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true">' +
+        ? '<svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"' + (animate ? ' class="cee-vp-check"' : '') + '>' +
           '<path fill="' + accent.fg + '" d="M9 16.2 4.8 12l-1.4 1.4L9 19 21 7l-1.4-1.4z"/></svg>'
         : '';
     };
@@ -502,9 +667,10 @@
       e.preventDefault();
       e.stopPropagation();
       state[key] = !state[key];
+      if (key === 'feedFilter' && state[key]) hookFeed();
       if (!state[key] && hiddenIds[key]) hiddenIds[key].clear(); // filters only; modifiers have none
       hiddenRows.clear(); // rows out of view keep their rule otherwise; the pass re-adds what still hides
-      render();
+      render(true);
       applyFilters();
       saveState();
     };
@@ -534,7 +700,7 @@
     return m ? { author: m[1].toLowerCase(), id: m[2] } : { author: null, id: null };
   }
 
-  // Classify a cell (may be a multi-tweet conversation) -> { id, cats } or null.
+  // Classify a cell (may be a multi-tweet conversation) returns { id, cats }, or null.
   function classify(cell) {
     const articles = Array.from(cell.querySelectorAll(TWEET_SEL));
     if (!articles.length) return null;
@@ -579,8 +745,7 @@
     // the repost, so it outranks reply/quote/thread.
     const isRetweet = infos.some(x => x.retweet);
 
-    // Reply: thread line, "Replying to", or in-cell convo with another author. Reposts are excluded
-    // (a repost is the owner's repost, not their reply).
+    // Reply: thread line, "Replying to", or in-cell convo with another author. Reposts are excluded.
     const isReply = !isRetweet && (infos.some(x => x.upLine || x.replyingTo) || (multi && otherAuthor));
     // A reply's parent context: hidden with replies but not counted.
     const isThreadPart = !isRetweet && (infos.some(x => x.anyLine) || isReply);
@@ -590,7 +755,6 @@
     const isQuote  = !isRetweet && !isThreadPart && last.quote;
     const isPost   = !isPinned && !isRetweet && !isQuote && !isThreadPart;
 
-    // Independent of type: has media?
     const hasMedia = !!cell.querySelector(MEDIA_SEL);
 
     let id = null;
@@ -644,6 +808,39 @@
     if (css !== rowCss) rowStyle.textContent = rowCss = css;
   }
 
+  // Promoted posts. "Ad from <site>" links carry X's twclid click id, so a :has() rule hides those rows
+  // from the moment they mount, with no scroll jump. Ads without one (carousels have no [data-href]
+  // wrapper either) show an "Ad" label by the More button instead; those rows get a marker attribute.
+  // Runs regardless of the panel.
+  const adStyle = document.createElement('style');
+  const AD_MARK = 'data-cee-vp-ad';
+  const AD_NEW = 'main li[data-index]:is(:has(article a[href*="twclid="]), [' + AD_MARK + '])';
+  // Old app: promoted posts sit in a placementTracking wrapper. Boosted posts carry a rocket icon.
+  const AD_OLD = '[data-testid="cellInnerDiv"]:is(:has([data-testid="placementTracking"] [data-testid="tweet"], ' +
+    '[data-testid="tweet"] a[href*="twclid="]), [' + AD_MARK + '])';
+  const AD_CSS = AD_NEW + '{height:1px!important;overflow:hidden!important;visibility:hidden!important;overflow-anchor:none}' +
+    AD_OLD + '{display:none!important}';
+  const adIds = new Set(); // status id of each ad row seen, for the counter
+  function hasAdLabel(cell) {
+    if (cell.querySelector('article :is(span, button) > [data-icon="icon-rocket"]')) return true;
+    return Array.from(cell.querySelectorAll('article a, article span')).some(el =>
+      el.childElementCount === 0 && el.textContent.trim() === 'Ad' &&
+      !el.closest(QUOTE_SEL + ', ' + TEXT_SEL + ', ' + NAME_SEL + ', [dir="auto"]'));
+  }
+  function writeAdCss() {
+    const css = state.hideAds ? AD_CSS : '';
+    if (adStyle.textContent !== css) adStyle.textContent = css;
+    document.querySelectorAll(CELL_SEL).forEach(cell => {
+      const mark = hasAdLabel(cell);
+      if (mark !== cell.hasAttribute(AD_MARK)) cell.toggleAttribute(AD_MARK, mark);
+    });
+    document.querySelectorAll(AD_NEW + ', ' + AD_OLD).forEach(cell => {
+      const link = cell.querySelector('[data-href], a[href*="/status/"]');
+      const id = link && (link.getAttribute('data-href') || link.getAttribute('href')).match(/\/status\/(\d+)/);
+      if (id) addCapped(adIds, id[1]);
+    });
+  }
+
   // A pinned post often shows again further down the feed with the same link. Its rule is pinned to its
   // row index too, so hiding one copy never hides or unhides the other.
   function setCellHidden(cell, hide, pinned) {
@@ -671,11 +868,12 @@
     return /show\s+(?:(?:more|additional|this)\b[^]*?)?(?:repl|thread)/i.test(cell.textContent || '');
   }
 
-  // X fixes the media height on several wrappers (multi-photo posts are a swipe carousel), so clip or hide
-  // the topmost wrapper that is still just the media. Found once while unstyled, then cached: once a
-  // carousel's first photo is clipped its ancestors shrink and a fresh walk would climb into the post.
+  // X fixes the media height on several wrappers (multi-photo posts are a swipe carousel), so shrink or hide
+  // the topmost wrapper that is still just the media. Found once while unstyled, then cached with its
+  // height: once a block is scaled its own size no longer gives that back.
   const blockOf = new WeakMap();
   const isBlock = new WeakSet();
+  const blockHeight = new WeakMap(); // each block's height, measured unstyled
   function mediaBlock(el, tweet) {
     const cached = blockOf.get(el);
     if (cached && cached.contains(el)) return cached;
@@ -684,11 +882,15 @@
     let top = el;
     while (!isBlock.has(top)) {
       const p = top.parentElement;
-      if (!p || p === tweet || p.getBoundingClientRect().height > h + 12 ||
-          p.querySelector(TEXT_SEL + ', ' + NAME_SEL)) break;
+      // No height test: a letterboxed video is shorter than its frame.
+      if (!p || p === tweet || p.querySelector(TEXT_SEL + ', ' + NAME_SEL + ', [role="group"]')) break;
       top = p;
     }
     blockOf.set(el, top);
+    if (!isBlock.has(top)) {
+      const bh = top.getBoundingClientRect().height;
+      if (bh) blockHeight.set(top, bh);
+    }
     isBlock.add(top);
     return top;
   }
@@ -701,13 +903,17 @@
       tweet.querySelectorAll(TEXT_SEL).forEach(el => {
         el.style.display = state.hideText ? 'none' : '';
       });
-      // "Show more" expander sits beside tweetText, so hide/restore it too.
+      // "Show more" and the translation line ("Translated from X · Show original", "Translate post")
+      // sit beside tweetText, so hide/restore them too.
       if (state.hideText || textWasActive) {
+        const LINE = /^(show more|translated from .+|show original|translate post|show translation)$/i;
         tweet.querySelectorAll('span').forEach(sp => {
-          if (sp.textContent.trim() !== 'Show more') return;
+          if (!LINE.test(sp.textContent.trim())) return;
+          if (sp.closest(QUOTE_SEL + ', ' + TEXT_SEL)) return; // a quoted post's own line is its frame's business
           let node = sp;
           while (node.parentElement && node.parentElement !== tweet &&
-                 node.parentElement.textContent.trim() === 'Show more') node = node.parentElement;
+                 LINE.test(node.parentElement.textContent.trim()) &&
+                 !node.parentElement.querySelector(TEXT_SEL)) node = node.parentElement;
           node.style.display = state.hideText ? 'none' : '';
         });
       }
@@ -717,23 +923,15 @@
         if (el.parentElement.closest(MEDIA_SEL)) return;
         const target = mediaBlock(el, tweet);
         if (!target) return;
-        // X's video player shrinks to a clipped box and keeps that size after unclipping, so pin its height.
-        if (state.compact && !state.hideMedia && (el.matches(VIDEO_SEL) || el.querySelector(VIDEO_SEL))) {
-          const h = el.getBoundingClientRect().height;
-          if (!el.style.height && h) el.style.height = h + 'px';
-        } else {
-          el.style.height = '';
-        }
-        if (state.hideMedia) {
-          target.style.display = 'none';
-          target.style.maxHeight = ''; target.style.overflow = '';
-        } else if (state.compact) {
-          target.style.display = '';
-          target.style.maxHeight = COMPACT_MEDIA_MAX; target.style.overflow = 'hidden';
-        } else {
-          target.style.display = '';
-          target.style.maxHeight = ''; target.style.overflow = '';
-        }
+        // Scale the whole block, so nothing is cropped. A width cap is not enough: X gives tall media a
+        // fixed height. The negative margin hands the freed space back to the layout.
+        const bh = blockHeight.get(target);
+        const z = state.compact && !state.hideMedia && bh > COMPACT_MEDIA_MAX ? COMPACT_MEDIA_MAX / bh : 1;
+        target.style.transform = z < 1 ? 'scale(' + z + ')' : '';
+        target.style.transformOrigin = z < 1 ? 'top left' : '';
+        target.style.marginBottom = z < 1 ? -Math.round(bh * (1 - z)) + 'px' : '';
+        target.style.display = state.hideMedia ? 'none' : '';
+        if (state.hideMedia) target.querySelectorAll('video').forEach(v => { if (!v.paused) v.pause(); });
       });
       // Engagement bar (the reply / repost / like / views action row).
       tweet.querySelectorAll(REPLY_BTN).forEach(btn => {
@@ -745,16 +943,190 @@
     modsWereActive = modsActive;
   }
 
-  function applyFilters() {
-    // Reset cumulative counts when switching to a different profile.
+  // Reset cumulative counts when switching to a different profile, or between home feeds (For you,
+  // Following, pinned lists). The home tab is remembered across a detour to a post and back.
+  function checkFeed() {
     const owner = getProfileOwner();
-    if (owner !== activeProfile) {
+    const tabEl = location.pathname === '/home' &&
+      document.querySelector('main [role="tab"]:is([aria-selected="true"], [data-selected])');
+    const tab = tabEl ? tabEl.textContent.trim() : null;
+    const tabChanged = tab !== null && tab !== activeHomeTab;
+    if (tabChanged) activeHomeTab = tab;
+    if (owner !== activeProfile || tabChanged) {
       activeProfile = owner;
       FILTERS.forEach(f => { seen[f.key].clear(); hiddenIds[f.key].clear(); });
+      allSeen.clear(); invertHidden.clear();
       hiddenRows.clear();
+      adIds.clear();
     }
+  }
 
-    // Cheap and rare: strip "Post Video" from the video right-click menu.
+  // On a profile's Replies tab nearly every post is a reply: hiding them empties the page and X then
+  // loads more forever. "Show only checked" (only replies there) is still fine. Off a profile the pinned
+  // row is hidden, so its toggle must not count (it would empty "show only checked").
+  function isOn(k) {
+    if (!state[k]) return false;
+    if (k === 'replies') return state.invert || !/\/with_replies\/?$/.test(location.pathname);
+    if (k === 'pinned') return !!getProfileOwner();
+    return true;
+  }
+
+  // "Remove from feed": hidden posts and ads are dropped from X's timeline data before X builds its list,
+  // so they leave no 1px rows behind and their media never loads. A dropped post only comes back when X
+  // fetches the feed again. Response shapes it doesn't know pass through untouched, and the stylesheet
+  // hiding still covers whatever reaches the page.
+  const FEED_URL = /\/graphql\/[\w-]+\/(Home\w*Timeline|UserTweets\w*|UserMedia|Likes|SearchTimeline|List\w*Timeline|Bookmarks)(Query)?\b/;
+  const unwrap = r => (r && r.tweet) || r; // TweetWithVisibilityResults wraps the tweet
+  function feedTweet(itemContent) {
+    const r = unwrap(itemContent && itemContent.tweet_results && itemContent.tweet_results.result);
+    return r && r.legacy ? r : null;
+  }
+  function dataHasMedia(t) {
+    const m = t && t.legacy && t.legacy.extended_entities && t.legacy.extended_entities.media;
+    return !!((m && m.length) || (t && t.card));
+  }
+  // The categories classify() reads from the page, plus the id the page shows (a repost's original post).
+  function dataInfo(t) {
+    const L = t.legacy;
+    const rt = unwrap(L.retweeted_status_result && L.retweeted_status_result.result);
+    const retweets = !!(rt && rt.legacy);
+    const inner = retweets ? rt : t;
+    const q = unwrap(inner.quoted_status_result && inner.quoted_status_result.result);
+    const quotes = !retweets && !!L.is_quote_status;
+    const replies = !retweets && !!L.in_reply_to_status_id_str;
+    const media = dataHasMedia(inner) || dataHasMedia(q);
+    return { id: inner.rest_id || t.rest_id, cats: { retweets, quotes, replies,
+      posts: !retweets && !quotes && !replies, mediaposts: media, textonly: !media } };
+  }
+  // Counts the post like the page pass would, and says whether it goes.
+  function dropPost(t, promoted, inReplyThread, anyOn) {
+    const info = dataInfo(t);
+    if (promoted) {
+      if (!state.hideAds) return false;
+      addCapped(adIds, info.id);
+      return true;
+    }
+    if (!anyOn) return false;
+    let matched = inReplyThread;
+    FILTERS.forEach(f => {
+      if (!info.cats[f.key]) return;
+      addCapped(seen[f.key], info.id);
+      if (isOn(f.key)) { matched = true; addCapped(hiddenIds[f.key], info.id); }
+    });
+    const hide = state.invert ? !matched : matched;
+    addCapped(allSeen, info.id);
+    if (hide && state.invert) addCapped(invertHidden, info.id);
+    return hide;
+  }
+  // Keeps entry order and cursors. Never empties a whole batch: X may read that as the end of the feed,
+  // so the last dropped post stays and the page pass hides it.
+  function trimEntries(entries, anyOn) {
+    const keep = new Set(entries);
+    let changed = false, lastDropped = null;
+    for (const e of entries) {
+      const c = e.content || {};
+      const promoted = /^promoted-/.test(e.entryId || '');
+      if (c.itemContent) {
+        const t = feedTweet(c.itemContent);
+        if (t && dropPost(t, promoted || !!c.itemContent.promotedMetadata, false, anyOn)) {
+          keep.delete(e); lastDropped = e; changed = true;
+        }
+      } else if (Array.isArray(c.items)) { // a conversation: a reply and the posts it answers
+        const ts = c.items.map(it => feedTweet(it.item && it.item.itemContent));
+        if (!ts.some(Boolean)) continue;
+        const thread = isOn('replies') && ts.some(t => t && dataInfo(t).cats.replies);
+        const items = c.items.filter((it, i) => !(ts[i] && dropPost(ts[i], !!it.item.itemContent.promotedMetadata, thread, anyOn)));
+        if (!items.length) { keep.delete(e); lastDropped = e; changed = true; }
+        else if (items.length !== c.items.length) { c.items = items; changed = true; }
+      }
+    }
+    if (!changed) return null;
+    const isPost = e => { const c = e.content || {}; return !!(c.itemContent || c.items); };
+    if (lastDropped && !entries.some(e => keep.has(e) && isPost(e))) keep.add(lastDropped);
+    return entries.filter(e => keep.has(e));
+  }
+  function filterFeed(text) {
+    if (!state.feedFilter) return text;
+    checkFeed();
+    const anyOn = FILTERS.some(f => isOn(f.key));
+    if (!anyOn && !state.hideAds) return text;
+    let data;
+    try { data = JSON.parse(text); } catch (e) { return text; }
+    let changed = false;
+    const visit = (o, depth) => {
+      if (!o || typeof o !== 'object' || depth > 8) return;
+      if (Array.isArray(o.instructions)) {
+        o.instructions.forEach(ins => {
+          const out = Array.isArray(ins.entries) && trimEntries(ins.entries, anyOn);
+          if (out) { ins.entries = out; changed = true; }
+        });
+        return;
+      }
+      for (const k in o) visit(o[k], depth + 1);
+    };
+    visit(data, 0);
+    if (!changed) return text;
+    if (document.body) schedule(); // counters
+    return JSON.stringify(data);
+  }
+
+  // Firefox runs this script in a sandbox, so it patches the page's own objects through wrappedJSObject and
+  // hands them functions made with exportFunction. Old app: XHR. New app: fetch.
+  let feedHooked = false;
+  function hookFeed() {
+    if (feedHooked) return;
+    feedHooked = true;
+    const W = window.wrappedJSObject || window;
+    const exp = fn => (typeof exportFunction === 'function' ? exportFunction(fn, W) : fn);
+    const want = url => state.feedFilter && FEED_URL.test(String(url || ''));
+    const safe = t => { try { return filterFeed(t); } catch (e) { return t; } };
+    try {
+      const xp = W.XMLHttpRequest.prototype;
+      const cache = new WeakMap(); // X reads the body more than once; filter it once
+      ['responseText', 'response'].forEach(prop => {
+        const d = Object.getOwnPropertyDescriptor(xp, prop);
+        if (!d || !d.get) return;
+        Object.defineProperty(xp, prop, { configurable: true, enumerable: d.enumerable, get: exp(function () {
+          const raw = d.get.call(this);
+          try { // a failure here must never cost X its own data
+            if (!raw || this.readyState !== 4 || !want(this.responseURL)) return raw;
+            let c = cache.get(this);
+            if (!c || c.raw !== raw) {
+              let out = raw;
+              if (typeof raw === 'string') out = filterFeed(raw);
+              else if (typeof raw === 'object') { // new app: responseType 'json'
+                const t = W.JSON.stringify(raw), f = filterFeed(t);
+                if (f !== t) out = W.JSON.parse(f);
+              }
+              c = { raw, out };
+              cache.set(this, c);
+            }
+            return c.out;
+          } catch (e) { return raw; }
+        }) });
+      });
+      const rp = W.Response.prototype;
+      const text = rp.text, json = rp.json;
+      rp.text = exp(function () {
+        const p = text.call(this);
+        return want(this.url) ? p.then(exp(safe)) : p;
+      });
+      rp.json = exp(function () {
+        return want(this.url) ? text.call(this).then(exp(t => W.JSON.parse(safe(t)))) : json.call(this);
+      });
+    } catch (e) { /* the stylesheet hiding still works without the hook */ }
+  }
+
+  function applyFilters() {
+    checkFeed();
+    const owner = getProfileOwner();
+    // "Show only checked" counts what it hides across all filters, so a different filter set starts over.
+    const invertSig = state.invert && FILTERS.filter(f => state[f.key]).map(f => f.key).join();
+    if (invertSig !== lastInvertSig) { lastInvertSig = invertSig; invertHidden.clear(); }
+
+    writeAdCss();
+
+    // Strip "Post Video" from the video right-click menu.
     document.querySelectorAll('[data-testid="postVideoContextMenuItem"]').forEach(el => {
       el.style.display = state.hidePostVideo ? 'none' : '';
     });
@@ -762,10 +1134,7 @@
       if (/^post video$/i.test(el.textContent.trim())) el.style.display = state.hidePostVideo ? 'none' : '';
     });
 
-    // On a profile's Replies tab nearly every post is a reply: hiding them empties the page and X then
-    // loads more forever. "Show only checked" (only replies there) is still fine.
-    const skipReplies = !state.invert && /\/with_replies\/?$/.test(location.pathname);
-    const on = k => state[k] && !(k === 'replies' && skipReplies);
+    const on = isOn;
 
     const box = document.getElementById(BOX_ID);
     const anyFilterOn = FILTERS.some(f => on(f.key)); // not tied to the panel: X drops the sidebar below 1024px
@@ -803,21 +1172,33 @@
         if (info.replyContext && on('replies')) matched = true;
 
         const hide = state.invert ? (anyFilterOn && !matched) : matched;
+        if (info.id) {
+          addCapped(allSeen, info.id);
+          if (hide && state.invert) addCapped(invertHidden, info.id);
+        }
         setCellHidden(cell, hide, info.cats.pinned);
       });
       writeRowCss();
-
-      if (box) {
-        FILTERS.forEach(f => {
-          const el = box.querySelector('[data-counter="' + f.key + '"]');
-          if (!el) return;
-          // Only on change: every write is a childList mutation, and the body observer
-          // would re-run this pass on the next frame, forever.
-          const text = '(' + (state[f.key] ? hiddenIds[f.key].size : 0) + '/' + seen[f.key].size + ')';
-          if (el.textContent !== text) el.textContent = text;
-        });
-      }
       filtersWereActive = anyFilterOn;
+    }
+
+    if (box) {
+      // Only on change: every write is a mutation, and the body observer would re-run this pass
+      // on the next frame, forever. A count shows only while its toggle is on and has seen something.
+      const setCount = (key, hidden, total) => {
+        const el = box.querySelector('[data-counter="' + key + '"]');
+        const text = state[key] && total ? '(' + hidden + '/' + total + ')' : '';
+        if (el && el.textContent !== text) el.textContent = text;
+      };
+      // In "Show only checked" mode the filters' own counts would read as hidden while those posts stay,
+      // so only the invert row counts: posts hidden / posts seen.
+      FILTERS.forEach(f => setCount(f.key, state.invert ? 0 : hiddenIds[f.key].size, state.invert ? 0 : seen[f.key].size));
+      setCount('invert', invertHidden.size, anyFilterOn ? allSeen.size : 0);
+      setCount('hideAds', adIds.size, adIds.size);
+      // Pinned posts only exist on a profile feed.
+      const pinRow = box.querySelector('[data-row="pinned"]');
+      const pinDisplay = owner ? 'flex' : 'none'; // the row is a flex line; '' would drop that
+      if (pinRow && pinRow.style.display !== pinDisplay) pinRow.style.display = pinDisplay;
     }
 
     applyTweetMods();
@@ -825,11 +1206,14 @@
 
   function ensureBox() {
     const old = document.getElementById(BOX_ID);
+    const section = findSection();
     if (old) {
-      if (old.dataset.theme === themeKey()) return;
+      // X can colour the headings after the page background on a fresh load, so a panel built in between
+      // keeps light-theme text on a dark card. Rebuild when either changes.
+      const head = section && findHeadingTextEl(section);
+      if (old.dataset.theme === themeKey() && (!head || old.dataset.ink === getComputedStyle(head).color)) return;
       old.remove();
     }
-    const section = findSection();
     if (!section) return;
     const card = findCard(section);
     if (!card || !card.parentNode) return;
@@ -858,6 +1242,13 @@
       timer = setTimeout(stop, 1500); // give up if the menu never appears
     }, true);
   }
+
+  // X's player keeps running inside a hidden media block, sound included, so pause it. 'play' does not
+  // bubble, hence capture; this also catches X's autoplay when the hidden post scrolls into view.
+  document.addEventListener('play', (e) => {
+    const v = e.target;
+    if (state.hideMedia && v instanceof HTMLVideoElement && v.closest(TWEET_SEL) && !v.getClientRects().length) v.pause();
+  }, true);
 
   // X cancels the browser's menu on feed photos and draws its own (Copy photo link, Post Photo). A capture
   // listener on window runs before X's handlers on its React root, so stopping the event there lets the
@@ -896,22 +1287,48 @@
   }
   window.addEventListener('scroll', loadAhead, { passive: true });
 
+  // X's sidebar sticks at top = window height - sidebar height, so a sidebar taller than the window scrolls
+  // until its bottom shows, and the panel slides off the top. Stop it once the panel reaches the top instead;
+  // whatever is still below then scrolls inside the sidebar.
+  const pinStyle = document.createElement('style');
+  let pinned = null; // the sticky sidebar wrapper around the panel
+  function pinSidebar() {
+    const box = document.getElementById(BOX_ID);
+    if (!box) { if (pinStyle.textContent) pinStyle.textContent = ''; return; }
+    if (!pinned || !pinned.isConnected || !pinned.contains(box)) {
+      if (pinned) pinned.removeAttribute('data-cee-vp-pin');
+      pinned = box.parentElement;
+      while (pinned && pinned !== document.body && getComputedStyle(pinned).position !== 'sticky') pinned = pinned.parentElement;
+      if (!pinned || pinned === document.body) { pinned = null; return; }
+      pinned.setAttribute('data-cee-vp-pin', '');
+    }
+    const offset = box.getBoundingClientRect().top - pinned.getBoundingClientRect().top + pinned.scrollTop;
+    const top = Math.round(Math.min(0, Math.max(innerHeight - pinned.scrollHeight, -offset)));
+    const css = '[data-cee-vp-pin]{top:' + top + 'px!important;max-height:calc(100vh + ' + -top + 'px);' +
+      'overflow-y:auto;scrollbar-width:none}';
+    if (pinStyle.textContent !== css) pinStyle.textContent = css;
+  }
+
   let scheduled = false;
   function schedule() {
     if (scheduled) return;
     scheduled = true;
-    requestAnimationFrame(() => { scheduled = false; ensureBox(); applyFilters(); });
+    requestAnimationFrame(() => { scheduled = false; ensureBox(); applySidebar(); hideFooter(); applyFilters(); pinSidebar(); });
   }
+  window.addEventListener('resize', schedule);
 
-  // The panel's controls are divs, so they get an explicit keyboard focus ring.
-  const focusStyle = document.createElement('style');
-  focusStyle.textContent = '#' + BOX_ID + ' [role="button"]:focus-visible,#' + BOX_ID + ' [role="checkbox"]:focus-visible' +
-    '{outline:2px solid currentColor;outline-offset:2px;border-radius:4px}';
-  document.head.appendChild(focusStyle);
-  document.head.appendChild(rowStyle);
-
+  // Runs at document-start so the feed hook is in place before X's first timeline request; the rest waits
+  // for the page.
+  function init() {
+    document.head.appendChild(rowStyle);
+    document.head.appendChild(adStyle);
+    document.head.appendChild(panelStyle);
+    document.head.appendChild(pinStyle);
+    setupFastRetweet();
+    new MutationObserver(schedule).observe(document.body, { childList: true, subtree: true });
+    schedule();
+  }
   loadState();
-  setupFastRetweet();
-  new MutationObserver(schedule).observe(document.body, { childList: true, subtree: true });
-  schedule();
+  if (state.feedFilter) hookFeed();
+  if (document.body) init(); else document.addEventListener('DOMContentLoaded', init, { once: true });
 })();
