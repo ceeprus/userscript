@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Twitter Viewer +
 // @namespace    https://github.com/ceeprus
-// @version      1.46
+// @version      1.47
 // @description  Adds a panel to X profiles that hides pinned posts, replies, quotes, retweets, plain posts, media posts or text-only posts, each with a live count. Hides promoted posts. Also has toggles for compact media, hiding post text, media or the engagement bar, a "show only checked" mode, fast retweets, hiding "Post Video" from the video menu, and the browser's own right-click menu on photos. Matches your X theme and accent colour.
 // @author       ceeprus
 // @icon         https://www.google.com/s2/favicons?sz=64&domain=x.com
@@ -1056,9 +1056,20 @@
     const visit = (o, depth) => {
       if (!o || typeof o !== 'object' || depth > 8) return;
       if (Array.isArray(o.instructions)) {
-        o.instructions.forEach(ins => {
+        o.instructions = o.instructions.filter(ins => {
+          // A profile's pinned post comes as its own instruction; it also shows unpinned further down.
+          if (ins.type === 'TimelinePinEntry' && !state.invert && isOn('pinned')) {
+            const t = ins.entry && feedTweet(ins.entry.content && ins.entry.content.itemContent);
+            if (t) {
+              const id = dataInfo(t).id;
+              addCapped(seen.pinned, id); addCapped(hiddenIds.pinned, id);
+              changed = true;
+              return false;
+            }
+          }
           const out = Array.isArray(ins.entries) && trimEntries(ins.entries, anyOn);
           if (out) { ins.entries = out; changed = true; }
+          return true;
         });
         return;
       }
@@ -1134,10 +1145,8 @@
       if (/^post video$/i.test(el.textContent.trim())) el.style.display = state.hidePostVideo ? 'none' : '';
     });
 
-    const on = isOn;
-
     const box = document.getElementById(BOX_ID);
-    const anyFilterOn = FILTERS.some(f => on(f.key)); // not tied to the panel: X drops the sidebar below 1024px
+    const anyFilterOn = FILTERS.some(f => isOn(f.key)); // not tied to the panel: X drops the sidebar below 1024px
     filtering = anyFilterOn;
     loadAhead();
 
@@ -1149,7 +1158,7 @@
           // Non-tweet cell: "Show more replies" expanders track the replies filter.
           let hideCell = false;
           if (isReplyExpander(cell)) {
-            hideCell = state.invert ? (anyFilterOn && !on('replies')) : on('replies');
+            hideCell = state.invert ? (anyFilterOn && !isOn('replies')) : isOn('replies');
           }
           setCellHidden(cell, hideCell);
           return;
@@ -1166,10 +1175,10 @@
             return;
           }
           if (info.id) addCapped(seen[f.key], info.id);
-          if (on(f.key)) { matched = true; if (info.id) addCapped(hiddenIds[f.key], info.id); }
+          if (isOn(f.key)) { matched = true; if (info.id) addCapped(hiddenIds[f.key], info.id); }
         });
         // A reply's parent context counts with the replies filter.
-        if (info.replyContext && on('replies')) matched = true;
+        if (info.replyContext && isOn('replies')) matched = true;
 
         const hide = state.invert ? (anyFilterOn && !matched) : matched;
         if (info.id) {
