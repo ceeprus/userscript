@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         AniList BTVA Connector
 // @namespace    https://github.com/ceeprus
-// @version      1.0.13
+// @version      1.0.15
 // @description  Swap a voice actor's AniList roles for their Behind The Voice Actors roles: games, dubs, movies and more
 // @icon         https://www.google.com/s2/favicons?sz=64&domain=anilist.co
 // @author       ceeprus
@@ -144,15 +144,21 @@
         };
         const pin = deps.gmGet('btvaPin:' + staff.id, '');
         const urls = pin ? [pin] : slugCandidates(staff.name).map(s => BTVA + s + '/');
+        let at = urls[0]; // the page an error links to, so a Cloudflare check BTVA answers oddly can still be solved
         try {
             for (const url of urls) {
+                at = url;
                 const res = await deps.gmRequest({ method: 'GET', url });
                 if (isChallenge(res)) return fail({ state: 'blocked', url }, 'GET ' + res.status + ' ' + url);
                 if (res.status === 404) continue;
-                if (res.status !== 200) return fail({ state: 'error' }, 'GET ' + res.status + ' ' + url);
+                if (res.status !== 200) return fail({ state: 'error', url }, 'GET ' + res.status + ' ' + url);
                 const page = parseBtvaPage(res.responseText, url);
-                if (!page) continue;
-                if (!pin && !nativeMatches(staff.name.native, page.native, staff.name.full, page.name)) continue;
+                // A real miss is a 404; a 200 without the roles form is a check page isChallenge doesn't know, so never cache it as a miss.
+                if (!page) return fail({ state: 'error', url }, 'GET 200 without the roles form ' + url + ': ' + (res.responseText || '').replace(/\s+/g, ' ').slice(0, 300));
+                if (!pin && !nativeMatches(staff.name.native, page.native, staff.name.full, page.name)) {
+                    console.info('[BTVA Connector] other person at', url, page.native, page.name);
+                    continue;
+                }
 
                 onStep('rest');
                 // The request BTVA's own page sends on scroll: every role after the newest titles, in one response.
@@ -163,7 +169,7 @@
                     overrideMimeType: 'text/html; charset=windows-1252', // served as ISO-8859-1
                 });
                 if (isChallenge(rest)) return fail({ state: 'blocked', url }, 'POST ' + rest.status);
-                if (rest.status !== 200) return fail({ state: 'error' }, 'POST ' + rest.status);
+                if (rest.status !== 200) return fail({ state: 'error', url }, 'POST ' + rest.status);
                 const seen = new Set();
                 const roles = [...page.roles, ...parseRoles(rest.responseText, url)]
                     .filter(r => !seen.has(r.charUrl) && seen.add(r.charUrl));
@@ -176,7 +182,7 @@
                 return { state: 'ok', url, roles };
             }
         } catch (e) {
-            return fail({ state: 'error' }, e); // offline, timeout or a parser bug: a Cloudflare refusal arrives as a 403 response
+            return fail({ state: 'error', url: at }, e); // offline, timeout or a parser bug: a Cloudflare refusal arrives as a 403 response
         }
         // A miss costs up to four page requests; remember it so the next click sends none. Fix link clears it.
         deps.gmSet(key, { at: deps.now(), notfound: true });
@@ -201,6 +207,7 @@
 .btva-foot{display:flex;justify-content:flex-end;gap:16px;font-size:1.3rem}
 .btva-note a,.btva-foot a,.btva-link{color:rgb(var(--color-blue,61,180,242));background:none;border:0;padding:5px 0;margin:-5px 0;font:inherit;font-weight:600;cursor:pointer}
 .btva-note a:hover,.btva-foot a:hover,.btva-link:hover{text-decoration:underline}
+.btva-note .btva-link+.btva-link{margin-left:16px}
 #btva-sort .option{cursor:pointer}
 #btva-roles{margin-top:80px}
 #btva-roles.btva-fallback .grid-wrap{display:grid;grid-template-columns:repeat(auto-fill,146px);gap:28px 30px;justify-content:space-between;margin-bottom:40px}
@@ -319,9 +326,9 @@
             if (e.key === 'Escape') closeMenu();
         });
         document.addEventListener('click', e => { if (!sort.contains(e.target)) closeMenu(); }, { signal: menuClose.signal });
-        // After "Open BTVA" the Cloudflare cookie exists; retry as soon as the user is back on this tab.
+        // After "Open BTVA" the Cloudflare cookie exists; retry blocked and failed loads as soon as the user is back on this tab.
         const retryBlocked = () => {
-            if (document.hidden || !st.on || st.data?.state !== 'blocked') return;
+            if (document.hidden || !st.on || !['blocked', 'error'].includes(st.data?.state)) return;
             st.data = null;
             load();
             render();
@@ -370,6 +377,20 @@
                 deps.gmDelete('btva:' + staffId);
                 st.data = null;
                 load(); // first: it resets the loading step before the note is drawn
+                render();
+            });
+            return b;
+        }
+        // Drops every saved BTVA result (fixed links stay) and reloads this person.
+        function clearLink() {
+            const b = document.createElement('button');
+            b.type = 'button';
+            b.className = 'btva-link';
+            b.textContent = 'Clear cache';
+            b.addEventListener('click', () => {
+                for (const k of deps.gmList()) if (k.startsWith('btva:')) deps.gmDelete(k);
+                st.data = null;
+                load();
                 render();
             });
             return b;
@@ -423,9 +444,9 @@
             panel.replaceChildren();
             const d = st.data;
             if (!d) return panel.append(note(st.step === 'rest' ? 'Loading more roles…' : 'Loading BTVA roles…'));
-            if (d.state === 'error') return panel.append(note('Couldn\'t load BTVA roles. Switch again to retry.'));
+            if (d.state === 'error') return panel.append(note('Couldn\'t load BTVA roles. ', link('Open BTVA', d.url || BTVA), ' and pass any check there. Roles retry when you come back to this tab.'));
             if (d.state === 'blocked') return panel.append(note('BTVA needs one visit before roles can load. ', link('Open BTVA', d.url), ' Roles load when you come back to this tab.'));
-            if (d.state === 'notfound') return panel.append(note('No BTVA page found for this person. ', fixLink()));
+            if (d.state === 'notfound') return panel.append(note('No BTVA page found for this person. ', fixLink(), clearLink()));
 
             const counts = tabCounts(d.roles);
             const tabs = document.createElement('div');
@@ -485,7 +506,7 @@
             }
             const foot = document.createElement('div');
             foot.className = 'btva-foot';
-            foot.append(link('Open on BTVA', d.url), fixLink());
+            foot.append(link('Open on BTVA', d.url), fixLink(), clearLink());
             panel.append(foot);
         }
 
@@ -555,6 +576,6 @@
     // == end ui ==
 
     if (typeof GM_xmlhttpRequest === 'function') {
-        boot({ loadBtva, fetchStaff, prompt: (msg, def) => window.prompt(msg, def), gmSet: GM_setValue, gmDelete: GM_deleteValue, gmRequest: realDeps().gmRequest });
+        boot({ loadBtva, fetchStaff, prompt: (msg, def) => window.prompt(msg, def), gmSet: GM_setValue, gmDelete: GM_deleteValue, gmList: GM_listValues, gmRequest: realDeps().gmRequest });
     }
 })();
