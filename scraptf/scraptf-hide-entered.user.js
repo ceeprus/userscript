@@ -1,10 +1,10 @@
 // ==UserScript==
 // @name         Scrap.TF - Hide Entered Raffles
 // @namespace    https://github.com/ceeprus
-// @version      1.2
+// @version      1.2.1
 // @description  Hide already-entered (darkened) raffles on scrap.tf raffle lists, with an eye toggle button next to Create Raffle
-// @icon         https://www.google.com/s2/favicons?sz=64&domain=scrap.tf
-// @author       Cee
+// @icon         https://scrap.tf/emblem.png
+// @author       ceeprus
 // @license      MIT
 // @match        https://scrap.tf/raffles
 // @match        https://scrap.tf/raffles/*
