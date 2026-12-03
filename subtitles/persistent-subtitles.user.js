@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Persistent Subtitles Plus
 // @namespace    github.com/ceeprus
-// @version      3.10.31
+// @version      3.10.32
 // @description  Applies one saved subtitle style on every site, sized to the player, so the player's own settings can't undo it. Built in for JW Player, Iris (vivarium), Video.js 10, Vidstack (strm.cx) and P-Stream players; on other videos it finds the subtitles itself or you pick them with one click. Uses Century Gothic if you have it; if not, install the free Overlock font from Google Fonts or load any font file from the panel.
 // @author       ceeprus
 // @icon         https://raw.githubusercontent.com/ceeprus/userscript/main/assets/ceeprus-64.png
@@ -143,7 +143,9 @@
   // P-Stream forks (basement.rest, cinezo): one p per cue in a box whose bottom jumps when the controls show; no native tracks.
   const PSTREAM = '.popout-location', PSB = `${PSTREAM} .transition-\\[bottom\\]`;
   const ART = '.art-video-player .art-subtitle'; // ArtPlayer (MIT) draws each line as .art-subtitle-line
-  const ROOTS = `.jwplayer, ${IRIS}, media-container, media-player, ${PSTREAM}`;
+  // YouTube sizes each caption window in px from its own font, so a bigger font would wrap or clip inside it.
+  const YT = '.html5-video-player';
+  const ROOTS = `.jwplayer, ${IRIS}, media-container, media-player, ${PSTREAM}, ${YT}`;
   // Panel looks taken from each player's own settings menu. Backgrounds are a little denser
   // than the players' because the panel holds more text.
   const SKINS = [
@@ -203,6 +205,9 @@ ${PSB} p.leading-normal{font-size:${fontSize}!important;line-height:normal!impor
 ${PSB} p.leading-normal > span{${cueRules(s, px720)}}
 ${ART}{font-size:${fontSize}!important;line-height:normal!important}
 ${ART} > *{${cueRules(s, px720)}${win ? `${win}padding:0 .2em!important;` : ''}}
+${YT} .caption-window{width:auto!important;height:auto!important;background-color:${rgba(s.window, s.windowOpacity)}!important}
+${YT} .caption-window[style*="left: 50%"]{left:0!important;right:0!important;width:fit-content!important;margin-left:auto!important;margin-right:auto!important}
+${YT} .ytp-caption-segment{font-size:${fontSize}!important;line-height:normal!important;${cueRules(s, px720)}}
 .ps-float{opacity:0;transition:opacity 150ms ease}.ps-float.on,.ps-float:hover,.ps-float:focus-visible{opacity:1}@media (hover:none){.ps-float{opacity:.8}}
 video::cue{font-size:${fontSize}!important;${cueRules(s, px720)}${ring}${win}}
 ${rule ? `${rule.cue}{font-size:${fontSize}!important;line-height:normal!important;white-space:pre-wrap!important;${cueRules(s, px720)}${win ? `${win}padding:0 .2em!important;box-decoration-break:clone!important;` : ''}}` : ''}`;
@@ -761,7 +766,7 @@ ${rule ? `${rule.cue}{font-size:${fontSize}!important;line-height:normal!importa
       const weightRow = h('div', rowCss, { className: 'row' }, lbl('span', 'Weight'), weight, weightRange, weightOut, h('span', 'flex:0 0 24px;')); // the empty slot keeps the number in the reset-button column
       // Players that draw subtitles without text tracks can't be found on their own; picking them once is the fix.
       const pickBtn = h('button', btnCss + 'margin-right:auto;', { type: 'button', title: 'Click the subtitle text on the video to style it on this site' });
-      if (player.closest?.(`.jwplayer, ${IRIS}, media-container, media-player, ${PSTREAM}, .art-video-player`)) pickBtn.style.display = 'none';
+      if (player.closest?.(`${ROOTS}, .art-video-player`)) pickBtn.style.display = 'none';
       pickBtn.addEventListener('click', () => pick());
       const forgetBtn = h('button', btnCss, { type: 'button', textContent: 'Forget pick', title: 'Forget the picked subtitles on this site' });
       forgetBtn.addEventListener('click', () => { saveRule(null); note('Picked subtitles forgotten for this site.'); pickBtn.focus(); });
@@ -1217,8 +1222,8 @@ ${rule ? `${rule.cue}{font-size:${fontSize}!important;line-height:normal!importa
     const floatChecked = new WeakMap(); // video -> its button, or null when it gets none
     function addFloat() {
       const v = biggestVideo();
-      // Vidstack and ArtPlayer draw captions without native tracks, so their players get the button (Vidstack until its own bar has one).
-      const own = v?.closest(`media-player, ${PSTREAM}, .art-video-player`);
+      // Vidstack, ArtPlayer and YouTube draw captions without native tracks, so their players get the button (Vidstack until its own bar has one).
+      const own = v?.closest(`media-player, ${PSTREAM}, .art-video-player, ${YT}`);
       if (!v || (floatChecked.has(v) && floatChecked.get(v)?.isConnected !== false) || (v.closest(ROOTS) && !own) || v.clientWidth < 50) return;
       if (own?.querySelector('.vds-settings-menu, .ps-style-button')) return;
       // Without tracks a full episode or film still gets it, so players that draw their own subtitles can be picked;
@@ -1304,9 +1309,12 @@ ${rule ? `${rule.cue}{font-size:${fontSize}!important;line-height:normal!importa
       }
     } catch {}
     GM_setValue('offSites', off ? [...list('offSites'), host] : list('offSites').filter((x) => x !== host));
+    if (OFF_FIRST) GM_setValue('onSites', off ? list('onSites').filter((x) => x !== host) : [...list('onSites'), host]);
     location.reload();
   }
-  const off = list('offSites').includes(host);
+  // YouTube has its own caption style menu, so the script stays off there until turned on from the menu.
+  const OFF_FIRST = /(^|\.)youtube(-nocookie)?\.com$/.test(host);
+  const off = list('offSites').includes(host) || (OFF_FIRST && !list('onSites').includes(host));
   if (!off && list('jwSites').includes(host)) rememberTrack();
   // strm.cx draws ASS subtitles on a canvas that CSS can't reach; its own off switch gives styleable text instead.
   if (!off) try {
