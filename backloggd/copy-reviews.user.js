@@ -1,9 +1,9 @@
 // ==UserScript==
 // @name         Backloggd - Copy Review Link
 // @namespace    https://github.com/ceeprus
-// @version      1.5.1
+// @version      1.5.2
 // @description  Adds an icon-only "copy link" button next to the "Open review" button on Backloggd review cards
-// @icon         https://www.google.com/s2/favicons?sz=64&domain=backloggd.com
+// @icon         https://raw.githubusercontent.com/ceeprus/userscript/main/assets/icon-backloggd-64.png
 // @author       ceeprus
 // @license      MIT
 // @match        *://*.backloggd.com/*
