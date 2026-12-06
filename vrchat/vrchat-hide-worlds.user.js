@@ -1,9 +1,9 @@
 // ==UserScript==
 // @name         VRChat: Hide Worlds
 // @namespace    https://github.com/ceeprus/userscript
-// @version      1.35.1
+// @version      1.35.2
 // @license      MIT
-// @icon         https://www.google.com/s2/favicons?sz=64&domain=vrchat.com
+// @icon         https://raw.githubusercontent.com/ceeprus/userscript/main/assets/icon-vrchat-64.png
 // @description  Hide worlds you never want to see again from the VRChat website, and create or join an instance straight from any world card without opening the world page.
 // @author       ceeprus
 // @match        https://vrchat.com/home*
