@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Hide My Info
 // @namespace    ceeprus
-// @version      3.3.3
+// @version      3.3.4
 // @description  Masks the emails, names and addresses you list on every site (page text, tab title, tooltips, form fields, editors) and images you pick
 // @author       ceeprus
 // @icon         https://raw.githubusercontent.com/ceeprus/userscript/main/assets/ceeprus.png
@@ -589,13 +589,19 @@
 
   const observer = new MutationObserver((records) => {
     if (!M) return;
+    // Pages like YouTube set the same attributes many times per batch, often to the value they already had:
+    // each element is checked once, and only for a value that changed.
+    const attrsDone = new Set();
     for (const r of records) {
       if (r.type === "childList") for (const n of r.addedNodes) scan(n);
       else if (r.type === "characterData") maskText(r.target);
-      else if (hits(r.target.getAttribute(r.attributeName) || "")) maskAttrs(r.target);
+      else if (!attrsDone.has(r.target) && r.oldValue !== r.target.getAttribute(r.attributeName)) {
+        attrsDone.add(r.target);
+        maskAttrs(r.target);
+      }
     }
   });
-  const OBSERVE = { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: [...ATTRS] };
+  const OBSERVE = { childList: true, subtree: true, characterData: true, attributes: true, attributeOldValue: true, attributeFilter: [...ATTRS] };
 
   const roots = new Set();
   function watch(root) {
