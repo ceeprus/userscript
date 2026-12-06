@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Steam - Better Store
 // @namespace    https://github.com/ceeprus/userscript
-// @version      2.53.3
+// @version      2.53.4
 // @description  Cleans up the Steam store: hide or dim games you own, wishlisted or ignored games, games not on sale, DLC and soundtracks, low-rated games, tags you pick, and games with an AI Generated Content Disclosure (badged on capsules and game pages). Hide any game by hand with the eye on its capsule.
 // @author       ceeprus
 // @homepage     https://github.com/ceeprus/userscript
@@ -863,11 +863,27 @@
 
     // Most games carry no disclosure and a page is megabytes: test the raw text and skip the DOM parse
     // (~20 ms) on misses. The descriptors block must be there too; the phrase also turns up in reviews.
+    // findDisclosure() only accepts an <h2>, so only the dozen or so headings are read, not the whole page.
     function mayDisclose(html) {
         if (!html.includes('game_area_content_descriptors')) return false;
-        if (TITLES.some(t => html.includes(t))) return true;
+        for (let i = html.indexOf('<h2'); i > -1; i = html.indexOf('<h2', i + 3)) {
+            const end = html.indexOf('</h2>', i);
+            if (end < 0) return false;
+            if (TITLE_RE.test(html.slice(html.indexOf('>', i) + 1, end).replace(/<[^>]*>/g, ''))) return true;
+        }
+        return false;
+    }
+
+    // A disclosing page: parse just the descriptors block (about a tenth of the cost of the whole page),
+    // and the whole page only when the heading sits elsewhere or the name needs the <title> fallback.
+    function readDisclosure(html) {
+        const parse = h => new DOMParser().parseFromString(h, 'text/html');
         const at = html.indexOf('id="game_area_content_descriptors"');
-        return TITLE_RE.test(at > -1 ? html.slice(at, at + 20000) : html);
+        const d = at > -1 ? getDisclosure(parse(html.slice(html.lastIndexOf('<', at), at + 20000))) : null;
+        const name = d && d.ai && rawName(html);
+        if (name) return { ...d, name };
+        const doc = parse(html);
+        return { ...getDisclosure(doc), name: appName(doc) };
     }
 
     // Checking ahead
@@ -926,9 +942,7 @@
                     cacheSet(id, d);
                     return d;
                 }
-                const doc = new DOMParser().parseFromString(html, 'text/html');
-                const d = getDisclosure(doc);
-                d.name = appName(doc);
+                const d = readDisclosure(html);
                 cacheSet(id, d);                            // only cache successful reads
                 return d;
             } catch (e) {
