@@ -1,7 +1,7 @@
 // ==UserScript==
-// @name         Sad Panda Tweaks
+// @name         Sad Panda - Listing Tweaks
 // @namespace    ceeprus
-// @version      1.2.6
+// @version      1.2.7
 // @description  Filters a torrent list: hide words and uploaders, size/seed/peer/DL limits, mark torrents you opened, row hover, hide columns
 // @author       ceeprus
 // @icon         https://raw.githubusercontent.com/ceeprus/userscript/main/assets/ceeprus-64.png
