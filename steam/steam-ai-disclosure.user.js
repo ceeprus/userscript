@@ -1,7 +1,7 @@
 // ==UserScript==
-// @name         Better Steam Store
+// @name         Steam - Better Store
 // @namespace    https://github.com/ceeprus/userscript
-// @version      2.53.1
+// @version      2.53.2
 // @description  Cleans up the Steam store: hide or dim games you own, wishlisted or ignored games, games not on sale, DLC and soundtracks, low-rated games, tags you pick, and games with an AI Generated Content Disclosure (badged on capsules and game pages). Hide any game by hand with the eye on its capsule.
 // @author       ceeprus
 // @homepage     https://github.com/ceeprus/userscript
@@ -112,7 +112,7 @@
 
     // Named in every badge tooltip, so a screenshot in a bug report says which build made it.
     const INFO = (typeof GM_info !== 'undefined' && GM_info.script) || {};
-    const SIGNATURE = `${INFO.name || 'Better Steam Store'}${INFO.version ? ' v' + INFO.version : ''}`;
+    const SIGNATURE = `${INFO.name || 'Steam - Better Store'}${INFO.version ? ' v' + INFO.version : ''}`;
 
     // The disclosure heading, in every store language
     // Steam's own heading strings, read off app pages one ?l= language at a time. Pages arrive in the
@@ -2133,7 +2133,7 @@ ${SIGNATURE}`;
 
     function shareText(list) {
         const ids = Object.keys(list);
-        return [`Steam games hidden with ${INFO.name || 'Better Steam Store'} (${ids.length})`,
+        return [`Steam games hidden with ${INFO.name || 'Steam - Better Store'} (${ids.length})`,
             ...ids.map(id => `https://store.steampowered.com/app/${id}/` + (list[id] ? '  ' + list[id] : ''))].join('\n');
     }
 
