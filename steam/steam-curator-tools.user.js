@@ -1,7 +1,7 @@
 // ==UserScript==
-// @name         Steam Curator Tools
+// @name         Steam - Curator Tools
 // @namespace    https://github.com/ceeprus
-// @version      3.0.12
+// @version      3.0.13
 // @description  Tools for Steam Curator admin pages: import review links and text from Backloggd, review several products at once through a paced post queue, a character ring on the review text, icons on review types, game images in Manage Reviews, a Pending games count, hideable sidebar items and a compact Curator Connect box.
 // @author       ceeprus
 // @icon         https://raw.githubusercontent.com/ceeprus/userscript/main/assets/icon-steam-64.png
