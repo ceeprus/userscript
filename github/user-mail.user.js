@@ -1,9 +1,9 @@
 // ==UserScript==
 // @name         GitHub - Commit Email Revealer
 // @namespace    https://github.com/
-// @version      5.3.7
+// @version      5.3.8
 // @description  Shows all commit author emails in a popup next to Browse Files, with live status indicator
-// @icon         https://raw.githubusercontent.com/ceeprus/userscript/main/assets/icon-github-64.png
+// @icon         https://raw.githubusercontent.com/ceeprus/userscript/main/assets/icon-github.png
 // @author       ceeprus
 // @license      MIT
 // @match        https://github.com/*
