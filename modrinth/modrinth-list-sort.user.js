@@ -1,9 +1,9 @@
 // ==UserScript==
 // @name         Modrinth Plus
 // @namespace    https://github.com/ceeprus
-// @version      1.21.2
+// @version      1.21.3
 // @description  Better sorting for Modrinth plus a custom-modlist excluder: sort any project list by downloads, dates, name or downloads/day, hide single projects or your whole installed modlist, and auto-load the next page of results
-// @icon         https://modrinth.com/favicon.ico
+// @icon         https://raw.githubusercontent.com/ceeprus/userscript/main/assets/icon-modrinth-64.png
 // @author       ceeprus
 // @license      MIT
 // @match        https://modrinth.com/*
