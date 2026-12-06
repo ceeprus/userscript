@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Persistent Subtitles Plus
 // @namespace    github.com/ceeprus
-// @version      3.10.35
+// @version      3.10.36
 // @description  Applies one saved subtitle style on every site, sized to the player, so the player's own settings can't undo it. Built in for JW Player, Iris (vivarium), Video.js 10, Vidstack (strm.cx) and P-Stream players; on other videos it finds the subtitles itself or you pick them with one click. Uses Century Gothic if you have it; if not, install the free Overlock font from Google Fonts or load any font file from the panel.
 // @author       ceeprus
 // @icon         https://raw.githubusercontent.com/ceeprus/userscript/main/assets/ceeprus.png
@@ -284,6 +284,10 @@ ${rule ? `${rule.cue}{font-size:${fontSize}!important;line-height:normal!importa
     }
 
     // Players that draw a text track themselves: find the element showing the current cue's text.
+    // timeupdate fires about 4 times a second: a line missed twice isn't searched for again until the next one.
+    // The second look catches players that draw the line a frame after the cue starts.
+    // shortcut: a player drawing over ~0.5 s late is missed, key the memo on time since cue start if one shows up
+    let lastMiss = '', tried = '';
     function autoFind(video) {
       if ((rule && !rule.auto) || video.closest(ROOTS)) return;
       let text = '';
@@ -293,10 +297,12 @@ ${rule ? `${rule.cue}{font-size:${fontSize}!important;line-height:normal!importa
         text = [...t.activeCues].map((c) => c.getCueAsHTML?.().textContent ?? c.text ?? '').join('').replace(/\s+/g, '');
         break;
       }
-      if (text.length < 2 || (rule && document.querySelector(rule.cue))) return;
+      if (text.length < 2 || text === lastMiss || (rule && document.querySelector(rule.cue))) return;
       let scope = video;
       for (let i = 0; i < 4 && scope.parentElement && scope.parentElement !== document.body; i++) scope = scope.parentElement;
       const el = [...scope.querySelectorAll('*')].filter((e) => e !== video && e.textContent.replace(/\s+/g, '') === text && overVideo(e)).pop();
+      lastMiss = el || text !== tried ? '' : text;
+      tried = text;
       // Build-hashed classes are a last resort here: an auto rule that stops matching is found again.
       const sel = el && (selectorFor(el) || selectorFor(el, true));
       if (sel && sel !== rule?.cue) saveRule(sel, true);
