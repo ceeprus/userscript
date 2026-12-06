@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Sad Panda Tweaks
 // @namespace    ceeprus
-// @version      1.2.5
+// @version      1.2.6
 // @description  Filters a torrent list: hide words and uploaders, size/seed/peer/DL limits, mark torrents you opened, row hover, hide columns
 // @author       ceeprus
 // @icon         https://raw.githubusercontent.com/ceeprus/userscript/main/assets/ceeprus-64.png
@@ -155,6 +155,7 @@
     }
     GM_setValue('opened', opened);
     apply();
+    panel?.sync();
   }
   addEventListener('click', markOpened, true);
   addEventListener('auxclick', markOpened, true);
