@@ -1,10 +1,10 @@
 // ==UserScript==
 // @name         Steam - Curator Tools
 // @namespace    https://github.com/ceeprus
-// @version      3.0.13
+// @version      3.0.14
 // @description  Tools for Steam Curator admin pages: import review links and text from Backloggd, review several products at once through a paced post queue, a character ring on the review text, icons on review types, game images in Manage Reviews, a Pending games count, hideable sidebar items and a compact Curator Connect box.
 // @author       ceeprus
-// @icon         https://raw.githubusercontent.com/ceeprus/userscript/main/assets/icon-steam-64.png
+// @icon         https://raw.githubusercontent.com/ceeprus/userscript/main/assets/icon-steam.png
 // @match        https://store.steampowered.com/curator/*/admin/*
 // @grant        GM_xmlhttpRequest
 // @grant        GM_getValue
@@ -38,7 +38,7 @@
     const QUEUE_GAP_MIN_MS = 2000;
     const QUEUE_GAP_MAX_MS = 2000;
     const BLURB_FALLBACK_MAX = 200;
-    const AVATAR_URL = 'https://raw.githubusercontent.com/ceeprus/userscript/main/assets/ceeprus-64.png';
+    const AVATAR_URL = 'https://raw.githubusercontent.com/ceeprus/userscript/main/assets/ceeprus.png';
     const ICON_BASE = 'https://store.fastly.steamstatic.com/public/images/v6/ico/';
     const TYPE_ICONS = { 0: 'ico_curator_up.png', 2: 'ico_curator_info.png', 1: 'ico_curator_dn.png' };
 
