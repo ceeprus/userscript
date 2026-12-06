@@ -1,11 +1,11 @@
 // ==UserScript==
 // @name         Steam Inventory Augmentor Modern
 // @namespace    https://github.com/ceeprus
-// @version      3.28.8
+// @version      3.28.9
 // @description  Steam inventory & trading enhancements with backpack.tf pricing: item value badges, sorting, duplicate grouping, trade tools.
 // @author       ceeprus
 // @license      MIT
-// @icon         https://steamcommunity.com/favicon.ico
+// @icon         https://raw.githubusercontent.com/ceeprus/userscript/main/assets/icon-steamcommunity-64.png
 // @match        *://steamcommunity.com/id/*/inventory*
 // @match        *://steamcommunity.com/profiles/*/inventory*
 // @match        *://steamcommunity.com/tradeoffer/*
