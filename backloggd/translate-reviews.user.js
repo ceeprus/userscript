@@ -1,9 +1,9 @@
 // ==UserScript==
 // @name         Backloggd - Translate Reviews
 // @namespace    https://github.com/ceeprus
-// @version      1.8
+// @version      1.9
 // @description  Adds a translate button next to the date of non-English reviews on Backloggd
-// @icon         https://raw.githubusercontent.com/ceeprus/userscript/main/assets/icon-backloggd-64.png
+// @icon         https://raw.githubusercontent.com/ceeprus/userscript/main/assets/icon-backloggd.png
 // @author       ceeprus
 // @license      MIT
 // @match        *://*.backloggd.com/*
