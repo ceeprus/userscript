@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Steam Curator Tools
 // @namespace    https://github.com/ceeprus
-// @version      3.0.10
+// @version      3.0.11
 // @description  Tools for Steam Curator admin pages: import review links and text from Backloggd, review several products at once through a paced post queue, a character ring on the review text, icons on review types, game images in Manage Reviews, a Pending games count, hideable sidebar items and a compact Curator Connect box.
 // @author       ceeprus
 // @icon         https://www.google.com/s2/favicons?sz=64&domain=store.steampowered.com
@@ -491,7 +491,8 @@
             html.sct-off-rowImages .sct-cap > img:not(.sct-cap-img) { position: static; padding: 0; background: none; }
 
             /* Review type icons */
-            .sct-type-ico { width: 12px; height: 12px; margin: 0 6px 0 2px; vertical-align: -1px; }
+            /* Steam's icons are 10px on an opaque dark square: native size stays sharp, lighten lets the lighter panel show through. */
+            .sct-type-ico { width: 10px; height: 10px; margin: 0 7px 0 6px; vertical-align: middle; position: relative; top: -1px; mix-blend-mode: lighten; }
             html.sct-off-typeIcons .sct-type-ico { display: none; }
 
             /* Character ring */
