@@ -1,9 +1,9 @@
 // ==UserScript==
 // @name         YouTube - Hide Watched +
 // @namespace    https://github.com/ceeprus
-// @version      6.36
+// @version      6.37
 // @license      MIT
-// @icon         https://raw.githubusercontent.com/ceeprus/userscript/main/assets/icon-youtube-64.png
+// @icon         https://raw.githubusercontent.com/ceeprus/userscript/main/assets/icon-youtube.png
 // @description  Hides watched videos, Shorts, Mixes, playlists, members-only videos, and subscribed channels from your YouTube feeds.
 // @author       Ev Haus
 // @author       netjeff
