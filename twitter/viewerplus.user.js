@@ -1,7 +1,7 @@
 // ==UserScript==
-// @name         Twitter Viewer +
+// @name         Twitter - Viewer +
 // @namespace    https://github.com/ceeprus
-// @version      1.53
+// @version      1.54
 // @description  Adds a panel to X profiles that hides pinned posts, replies, quotes, retweets, plain posts, media posts or text-only posts, each with a live count. Hides promoted posts. Also has toggles for compact media, hiding post text, media or the engagement bar, a "show only checked" mode, fast retweets, hiding "Post Video" from the video menu, and the browser's own right-click menu on photos. Matches your X theme and accent colour.
 // @author       ceeprus
 // @icon         https://raw.githubusercontent.com/ceeprus/userscript/main/assets/icon-x-64.png
@@ -24,7 +24,7 @@
   const BOX_ID     = 'cee-vp-box';
   const BODY_ID    = 'cee-vp-body';
   const TITLE_ID   = 'cee-vp-title';
-  const TITLE_TEXT = 'Twitter Viewer +';
+  const TITLE_TEXT = 'Twitter - Viewer +';
   const DOCK_ID    = 'cee-vp-dock';
   const STORE_KEY  = 'cee-vp-state';
 
