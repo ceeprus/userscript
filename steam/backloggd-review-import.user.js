@@ -1,10 +1,10 @@
 // ==UserScript==
 // @name         Steam Curator: Import Review Link from Backloggd
 // @namespace    https://github.com/ceeprus
-// @version      2.9.1
+// @version      2.9.2
 // @description  This script is now Steam Curator Tools. Shows a link to install it on Steam Curator admin pages.
 // @author       ceeprus
-// @icon         https://raw.githubusercontent.com/ceeprus/userscript/main/assets/icon-steam-64.png
+// @icon         https://raw.githubusercontent.com/ceeprus/userscript/main/assets/icon-steam.png
 // @match        https://store.steampowered.com/curator/*/admin/*
 // @grant        none
 // @run-at       document-idle
