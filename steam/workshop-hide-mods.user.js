@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Steam - Hide Workshop Mods
 // @namespace    https://github.com/ceeprus/userscript
-// @version      2.8.6
+// @version      2.8.7
 // @description  Hide Workshop mods one by one with an eye on each card, or hide every mod you're subscribed to. Two buttons at the top of the filter sidebar show or hide them again.
 // @author       ceeprus
 // @license      MIT
@@ -400,9 +400,25 @@
         document.head.appendChild(style);
     }
 
+    // React takes over the server-rendered grid ("hydration") after the page loads. A node added before it is done
+    // makes it throw that HTML away and render the whole page again (error #418). It marks the nodes it owns with
+    // its own key; the last card and the search form carrying one means it has finished.
+    const reactOwns = el => Object.keys(el.wrappedJSObject || el).some(k => k.startsWith('__reactFiber'));
+    function whenHydrated(start) {
+        const t0 = Date.now();
+        const tick = () => {
+            const links = document.querySelectorAll(ITEM_LINK);
+            const marks = [links[links.length - 1], document.querySelector('form')].filter(Boolean);
+            // shortcut: starts anyway after 10 s if React never marks the page (markup change), retune if that shows up
+            if ((marks.length && marks.every(reactOwns)) || Date.now() - t0 > 10000) start();
+            else requestAnimationFrame(tick);
+        };
+        tick();
+    }
+
     // The React app swaps items in place on paging/filtering, so re-scan on DOM changes (once per frame).
     let queued = false;
-    new MutationObserver(() => {
+    const watch = () => new MutationObserver(() => {
         if (queued) return;
         queued = true;
         requestAnimationFrame(() => { queued = false; refreshAll(); });
@@ -424,7 +440,10 @@
     }
 
     injectStyles();
-    refreshAll();
-    if (hideSubbed) loadSubscribed();
-    migrateSubscribedOutOfOwnList();
+    whenHydrated(() => {
+        watch();
+        refreshAll();
+        if (hideSubbed) loadSubscribed();
+        migrateSubscribedOutOfOwnList();
+    });
 })();
