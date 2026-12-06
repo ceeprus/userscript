@@ -1,11 +1,11 @@
 // ==UserScript==
 // @name         Steam - Better Store
 // @namespace    https://github.com/ceeprus/userscript
-// @version      2.53.2
+// @version      2.53.3
 // @description  Cleans up the Steam store: hide or dim games you own, wishlisted or ignored games, games not on sale, DLC and soundtracks, low-rated games, tags you pick, and games with an AI Generated Content Disclosure (badged on capsules and game pages). Hide any game by hand with the eye on its capsule.
 // @author       ceeprus
 // @homepage     https://github.com/ceeprus/userscript
-// @icon         https://raw.githubusercontent.com/ceeprus/userscript/main/assets/icon-steam-64.png
+// @icon         https://raw.githubusercontent.com/ceeprus/userscript/main/assets/icon-steam.png
 // @updateURL    https://raw.githubusercontent.com/ceeprus/userscript/main/steam/steam-ai-disclosure.user.js
 // @downloadURL  https://raw.githubusercontent.com/ceeprus/userscript/main/steam/steam-ai-disclosure.user.js
 // @supportURL   https://github.com/ceeprus/userscript/issues
