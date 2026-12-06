@@ -1,13 +1,13 @@
 // ==UserScript==
 // @name         Steam Guide: Live Side Preview
 // @namespace    https://github.com/ceeprus/userscript
-// @version      1.08
+// @version      1.09
 // @description  Docks a live rendered preview to the right of the guide section editor, updating as you type. Reuses Steam's own bb_* styles and never touches the Edit/Preview/Changes tabs or the form fields.
 // @author       ceeprus
 // @license      MIT
 // @match        https://steamcommunity.com/sharedfiles/editguidesubsection/*
 // @match        https://steamcommunity.com/sharedfiles/editguide/*
-// @icon         https://steamcommunity.com/favicon.ico
+// @icon         https://raw.githubusercontent.com/ceeprus/userscript/main/assets/icon-steamcommunity-64.png
 // @grant        GM_setValue
 // @grant        GM_getValue
 // @grant        GM_addStyle
