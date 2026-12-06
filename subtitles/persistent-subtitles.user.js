@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Persistent Subtitles Plus
 // @namespace    github.com/ceeprus
-// @version      3.10.34
+// @version      3.10.35
 // @description  Applies one saved subtitle style on every site, sized to the player, so the player's own settings can't undo it. Built in for JW Player, Iris (vivarium), Video.js 10, Vidstack (strm.cx) and P-Stream players; on other videos it finds the subtitles itself or you pick them with one click. Uses Century Gothic if you have it; if not, install the free Overlock font from Google Fonts or load any font file from the panel.
 // @author       ceeprus
 // @icon         https://raw.githubusercontent.com/ceeprus/userscript/main/assets/ceeprus.png
@@ -1224,11 +1224,12 @@ ${rule ? `${rule.cue}{font-size:${fontSize}!important;line-height:normal!importa
       const v = biggestVideo();
       // Vidstack, ArtPlayer and YouTube draw captions without native tracks, so their players get the button (Vidstack until its own bar has one).
       const own = v?.closest(`media-player, ${PSTREAM}, .art-video-player, ${YT}`);
-      if (!v || (floatChecked.has(v) && floatChecked.get(v)?.isConnected !== false) || (v.closest(ROOTS) && !own) || v.clientWidth < 50) return;
-      if (own?.querySelector('.vds-settings-menu, .ps-style-button')) return;
+      if (!v || (floatChecked.has(v) && floatChecked.get(v)?.isConnected !== false) || (v.closest(ROOTS) && !own)) return;
       // Without tracks a full episode or film still gets it, so players that draw their own subtitles can be picked;
       // ten minutes leaves out ads and trailers.
       if (!own && !rule && !(Number.isFinite(v.duration) && v.duration > 600) && ![...v.textTracks].some((t) => t.kind === 'subtitles' || t.kind === 'captions')) return;
+      // Last: clientWidth forces a layout, and this runs on every DOM-change frame.
+      if (v.clientWidth < 50 || own?.querySelector('.vds-settings-menu, .ps-style-button')) return;
       // The outermost same-size wrapper is often an unpositioned layout div; the button needs a positioned one inside it.
       let box = null;
       const outer = own || playerBox(v);
