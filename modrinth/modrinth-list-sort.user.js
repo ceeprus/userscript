@@ -1,7 +1,7 @@
 // ==UserScript==
-// @name         Modrinth Plus
+// @name         Modrinth - Better Discover
 // @namespace    https://github.com/ceeprus
-// @version      1.21.3
+// @version      1.21.4
 // @description  Better sorting for Modrinth plus a custom-modlist excluder: sort any project list by downloads, dates, name or downloads/day, hide single projects or your whole installed modlist, and auto-load the next page of results
 // @icon         https://raw.githubusercontent.com/ceeprus/userscript/main/assets/icon-modrinth-64.png
 // @author       ceeprus
@@ -1127,7 +1127,7 @@
     backup.type = 'button';
     backup.className = 'mrsort-btn';
     backup.textContent = 'Backup';
-    backup.title = 'Download all Modrinth Plus settings as a file';
+    backup.title = 'Download all Better Discover settings as a file';
     backup.addEventListener('click', exportSettings);
     var restore = document.createElement('button');
     restore.type = 'button';
@@ -1209,7 +1209,7 @@
       var data;
       try { data = JSON.parse(String(reader.result)); } catch (e) { data = null; }
       if (!data || data.app !== 'modrinth-plus') {
-        if (note) note.textContent = 'Not a Modrinth Plus backup';
+        if (note) note.textContent = 'Not a Better Discover backup';
         return;
       }
       SETTINGS_KEYS.forEach(function (k) {
