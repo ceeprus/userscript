@@ -1,11 +1,11 @@
 // ==UserScript==
 // @name         Steam Workshop: Hide Mods
 // @namespace    https://github.com/ceeprus/userscript
-// @version      2.8.2
+// @version      2.8.3
 // @description  Hide Workshop mods one by one with an eye on each card, or hide every mod you're subscribed to. Two buttons at the top of the filter sidebar show or hide them again.
 // @author       ceeprus
 // @license      MIT
-// @icon         https://steamcommunity.com/favicon.ico
+// @icon         https://raw.githubusercontent.com/ceeprus/userscript/main/assets/icon-steamcommunity-64.png
 // @match        https://steamcommunity.com/workshop/browse/*
 // @match        https://steamcommunity.com/app/*/workshop/*
 // @match        https://steamcommunity.com/sharedfiles/filedetails/*
