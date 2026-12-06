@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Backloggd - Translate Reviews
 // @namespace    https://github.com/ceeprus
-// @version      1.9
+// @version      1.10
 // @description  Adds a translate button next to the date of non-English reviews on Backloggd
 // @icon         https://raw.githubusercontent.com/ceeprus/userscript/main/assets/icon-backloggd.png
 // @author       ceeprus
@@ -277,7 +277,11 @@
 
     const checked = new WeakSet();
 
+    const STYLE_PROPS = ['color', 'fontFamily', 'fontSize', 'fontWeight', 'lineHeight'];
+
     function addTranslateButtons() {
+        // Every new card is read before any is changed: a text or style read after an insert forces a layout, once per card.
+        const found = [];
         document.querySelectorAll('.review-card').forEach((card) => {
             if (checked.has(card)) return;
             const textEl = card.querySelector('.card-text');
@@ -285,25 +289,28 @@
             if (!textEl || !date) return;
             checked.add(card);
 
-            // Turbo restores visited pages from cloned snapshots: our old buttons come back without their listeners.
-            card.querySelectorAll('.translate-review-btn, .translate-review-box').forEach((el) => el.remove());
-
             const original = textEl.innerText.trim();
             const english = looksEnglish(original);
             if (DEBUG) console.log('[Backloggd Translate]', english ? 'English' : 'not English', '|', original.slice(0, 80));
-            if (english) return;
+            // The box sits outside .card-text, so it has to borrow the review's text style.
+            const textStyle = english ? null : getComputedStyle(textEl);
+            found.push({ card, textEl, date, style: textStyle && STYLE_PROPS.map((prop) => textStyle[prop]) });
+        });
+
+        for (const { card, textEl, date, style } of found) {
+            // Turbo restores visited pages from cloned snapshots: our old buttons come back without their listeners.
+            card.querySelectorAll('.translate-review-btn, .translate-review-box').forEach((el) => el.remove());
+            if (!style) continue;
 
             const box = document.createElement('div');
             box.className = 'translate-review-box';
             box.hidden = true;
-            // The box sits outside .card-text, so it has to borrow the review's text style.
-            const textStyle = getComputedStyle(textEl);
-            for (const prop of ['color', 'fontFamily', 'fontSize', 'fontWeight', 'lineHeight']) box.style[prop] = textStyle[prop];
+            STYLE_PROPS.forEach((prop, i) => { box.style[prop] = style[i]; });
             textEl.insertAdjacentElement('afterend', box);
 
             // Prepending to the date's <p> keeps "Reviewed on <date>" in one piece on single-review pages.
             date.parentElement.insertAdjacentElement('afterbegin', createTranslateButton(textEl, box));
-        });
+        }
     }
 
     function init() {
@@ -320,6 +327,12 @@
 
     // Catch infinite-scroll / dynamically loaded review cards. Watch <html>, not <body>:
     // Turbo swaps the whole body on navigation, which would leave the observer on a dead node.
-    const observer = new MutationObserver(() => addTranslateButtons());
+    // One pass per frame: the page fires many mutation batches while it loads, each would force a layout.
+    let queued = false;
+    const observer = new MutationObserver(() => {
+        if (queued) return;
+        queued = true;
+        requestAnimationFrame(() => { queued = false; addTranslateButtons(); });
+    });
     observer.observe(document.documentElement, { childList: true, subtree: true });
 })();
