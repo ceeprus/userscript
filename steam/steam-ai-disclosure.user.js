@@ -1,11 +1,11 @@
 // ==UserScript==
 // @name         Better Steam Store
 // @namespace    https://github.com/ceeprus/userscript
-// @version      2.53.0
+// @version      2.53.1
 // @description  Cleans up the Steam store: hide or dim games you own, wishlisted or ignored games, games not on sale, DLC and soundtracks, low-rated games, tags you pick, and games with an AI Generated Content Disclosure (badged on capsules and game pages). Hide any game by hand with the eye on its capsule.
 // @author       ceeprus
 // @homepage     https://github.com/ceeprus/userscript
-// @icon         https://raw.githubusercontent.com/ceeprus/userscript/main/assets/steam-ai-64.png
+// @icon         https://raw.githubusercontent.com/ceeprus/userscript/main/assets/icon-steam-64.png
 // @updateURL    https://raw.githubusercontent.com/ceeprus/userscript/main/steam/steam-ai-disclosure.user.js
 // @downloadURL  https://raw.githubusercontent.com/ceeprus/userscript/main/steam/steam-ai-disclosure.user.js
 // @supportURL   https://github.com/ceeprus/userscript/issues
@@ -782,8 +782,7 @@
     // Ours: a game with a read in flight, or still carrying the exact time Steam wrote for our read.
     // Compared as Steam wrote them, so a skewed local clock can't mix up a real visit.
     const reading = new Map(), ourStamps = new Map();
-    function restoreRecent() {
-        const now = readRecent();
+    function restoreRecent(now = readRecent()) {
         const strip = Object.keys(now).filter(id => now[id] !== userRecent[id] &&
             (reading.has(id) || ourStamps.get(id) === now[id]));
         if (!strip.length) return;                                    // nothing of ours
@@ -828,7 +827,7 @@
                 const n = reading.get(x) - 1;
                 if (n > 0) reading.set(x, n); else reading.delete(x);
             }
-            restoreRecent();
+            restoreRecent(now);                               // same cookie: nothing wrote it since
         }
     }
 
