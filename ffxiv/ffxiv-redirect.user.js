@@ -1,11 +1,11 @@
 // ==UserScript==
 // @name         FFXIV Language redirect
 // @namespace    FFXIV redirect
-// @version      1.2
+// @version      1.3
 // @description  Redirect any FFXIV website (DE, FR, EU, JP, etc.) to the NA version
 // @author       ceeprus
 // @match        https://*.finalfantasyxiv.com/*
-// @icon         https://www.finalfantasyxiv.com/favicon.ico
+// @icon         https://raw.githubusercontent.com/ceeprus/userscript/main/assets/icon-ffxiv-64.png
 // @updateURL    https://raw.githubusercontent.com/ceeprus/userscript/main/ffxiv/ffxiv-redirect.user.js
 // @downloadURL  https://raw.githubusercontent.com/ceeprus/userscript/main/ffxiv/ffxiv-redirect.user.js
 // @license      MIT
