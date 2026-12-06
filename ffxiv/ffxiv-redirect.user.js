@@ -1,7 +1,7 @@
 // ==UserScript==
-// @name         FFXIV Language redirect
+// @name         FFXIV - Language redirect
 // @namespace    FFXIV redirect
-// @version      1.3
+// @version      1.4
 // @description  Redirect any FFXIV website (DE, FR, EU, JP, etc.) to the NA version
 // @author       ceeprus
 // @match        https://*.finalfantasyxiv.com/*
