@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Steam - Hide Workshop Mods
 // @namespace    https://github.com/ceeprus/userscript
-// @version      2.8.5
+// @version      2.8.6
 // @description  Hide Workshop mods one by one with an eye on each card, or hide every mod you're subscribed to. Two buttons at the top of the filter sidebar show or hide them again.
 // @author       ceeprus
 // @license      MIT
@@ -93,10 +93,19 @@
             btn.title = isHidden ? 'Unhide this mod' : 'Hide this mod';
             btn.setAttribute('aria-label', btn.title);
         }
-        // Row-style cards (hub lists) put the stars in the top-right corner, under the eye; tiles put them below the image.
-        const stars = card.querySelector('svg[class*="SVGIcon_Star"]');
-        const tip = stars && (stars.closest('.tool-tip-source') || stars.parentElement);
-        if (tip && !tip.dataset.wshideStars && card.offsetWidth) tip.dataset.wshideStars = card.offsetWidth > card.offsetHeight * 1.5 ? 'row' : 'tile';
+    }
+
+    // Row-style cards (hub lists) put the stars in the top-right corner, under the eye; tiles put them below the image.
+    // Every card is measured before any is marked: a size read after a write forces a layout, once per card.
+    function markStars(cards) {
+        const marks = [];
+        for (const { card } of cards) {
+            if ('wshideLeaving' in card.dataset) continue;
+            const stars = card.querySelector('svg[class*="SVGIcon_Star"]');
+            const tip = stars && (stars.closest('.tool-tip-source') || stars.parentElement);
+            if (tip && !tip.dataset.wshideStars && card.offsetWidth) marks.push([tip, card.offsetWidth > card.offsetHeight * 1.5 ? 'row' : 'tile']);
+        }
+        for (const [tip, mark] of marks) tip.dataset.wshideStars = mark;
     }
 
     function addHideButton(card, id) {
@@ -134,7 +143,9 @@
     }
 
     function refreshAll() {
-        for (const { card, id } of findCards()) {
+        const cards = findCards();
+        markStars(cards);
+        for (const { card, id } of cards) {
             addHideButton(card, id);
             applyVisibility(card, id);
         }
