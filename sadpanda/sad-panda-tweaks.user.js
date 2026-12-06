@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Sad Panda Tweaks
 // @namespace    ceeprus
-// @version      1.2.4
+// @version      1.2.5
 // @description  Filters a torrent list: hide words and uploaders, size/seed/peer/DL limits, mark torrents you opened, row hover, hide columns
 // @author       ceeprus
 // @icon         https://raw.githubusercontent.com/ceeprus/userscript/main/assets/ceeprus-64.png
@@ -238,8 +238,13 @@
       return hex;
     };
     const apply = () => cp.target?.pick(draw());
+    // Capture phase, so a page that stops the press can't keep the popup open. Attached only while open.
+    const outside = (e) => {
+      if (!e.composedPath().some((n) => n === pop || n === cp.target || n.htmlFor === cp.target.id)) close();
+    };
     const close = () => {
       if (!cp.target) return;
+      removeEventListener('pointerdown', outside, true);
       cp.target.setAttribute('aria-expanded', 'false');
       cp.target.style.borderColor = c.edge;
       cp.target = null;
@@ -249,6 +254,7 @@
       if (cp.target === sw) return close();
       close();
       cp.target = sw;
+      addEventListener('pointerdown', outside, true);
       [cp.h, cp.s, cp.v] = rgbToHsv(...fromHex(sw.value));
       title.textContent = sw.label;
       pop.setAttribute('aria-label', sw.label);
@@ -293,10 +299,6 @@
     });
     hexIn.addEventListener('blur', draw);
     closeBtn.addEventListener('click', () => { const sw = cp.target; close(); sw?.focus(); });
-    // Capture phase, so a page that stops the press can't keep the popup open.
-    addEventListener('pointerdown', (e) => {
-      if (cp.target && !e.composedPath().some((n) => n === pop || n === cp.target || n.htmlFor === cp.target.id)) close();
-    }, true);
 
     // Call from the host's keydown: a page key guard can eat keydown before inner listeners run.
     const key = (e) => {
