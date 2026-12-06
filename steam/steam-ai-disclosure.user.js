@@ -1,8 +1,8 @@
 // ==UserScript==
-// @name         Steam AI Content Disclosure Badge
+// @name         Better Steam Store
 // @namespace    https://github.com/ceeprus/userscript
-// @version      2.48.2
-// @description  Flags Steam games with an "AI Generated Content Disclosure": a badge by the title on game pages (click it to jump to the disclosure) and on capsules everywhere. An eye button in Steam's header sets what lists do with those games: nothing, badge, blur until hovered, or hide. A second eye hides games you pick yourself. Both eyes follow you down the page.
+// @version      2.53.0
+// @description  Cleans up the Steam store: hide or dim games you own, wishlisted or ignored games, games not on sale, DLC and soundtracks, low-rated games, tags you pick, and games with an AI Generated Content Disclosure (badged on capsules and game pages). Hide any game by hand with the eye on its capsule.
 // @author       ceeprus
 // @homepage     https://github.com/ceeprus/userscript
 // @icon         https://raw.githubusercontent.com/ceeprus/userscript/main/assets/steam-ai-64.png
@@ -92,14 +92,15 @@
         catch (e) { console.warn('[SteamGameAI] could not save the hidden list', e); }
     }
     const hiddenCount = () => Object.keys(hidden).length;
-    let OWN = GM_getValue('sgai:own', 'hide') === 'show' ? 'show' : 'hide';
+    // hide, show (dimmed) or off (the list is kept but does nothing).
+    const loadOwn = () => { const v = GM_getValue('sgai:own', 'hide'); return v === 'show' || v === 'off' ? v : 'hide'; };
+    let OWN = loadOwn();
     const applyOwn = () => { if (document.documentElement) document.documentElement.dataset.sgaiOwn = OWN; };
     function setOwn(mode) {
         OWN = mode;
         GM_setValue('sgai:own', OWN);
         applyOwn();
-        syncOwnButtons();
-        packSoon();
+        refreshAll();                                        // off and on change which games are marked at all
     }
     applyOwn();
     // Re-read on pushState navigation: on a game's own page hide and blur are limited to its carousels,
@@ -111,7 +112,7 @@
 
     // Named in every badge tooltip, so a screenshot in a bug report says which build made it.
     const INFO = (typeof GM_info !== 'undefined' && GM_info.script) || {};
-    const SIGNATURE = `${INFO.name || 'Steam AI Content Disclosure Badge'}${INFO.version ? ' v' + INFO.version : ''}`;
+    const SIGNATURE = `${INFO.name || 'Better Steam Store'}${INFO.version ? ' v' + INFO.version : ''}`;
 
     // The disclosure heading, in every store language
     // Steam's own heading strings, read off app pages one ?l= language at a time. Pages arrive in the
@@ -204,15 +205,17 @@
         .sgai_title_hide.sgai_hide_on{color:${RED};}   /* on the list: red, like the header's eye */
         @media (hover: none){.sgai_title_hide{opacity:1;}}
         [data-sgai-own="hide"] .sgai_own{display:none !important;}
-        /* The list turned off: the games on it stay, faded, so they can be taken back off it. */
-        [data-sgai-own="show"] .sgai_own{opacity:.5;filter:grayscale(.8);outline:2px solid rgba(255,93,93,.55);
-            outline-offset:-2px;background-color:rgba(255,93,93,.10);}
-        [data-sgai-own="show"] .sgai_own:hover{opacity:.9;filter:none;}
         /* The hidden-list eye, red while it is holding games back. */
         .sgai_eye.sgai_own_eye[data-mode="hide"]{color:${RED} !important;}
         [data-sgai-mode="hide"] .sgai_ai{display:none !important;}
         /* The front page's takeover banner is a spacer link laid over art drawn behind it. When its
            game goes, the art goes too, or the page slides up under it; blurred, so is the art. */
+        /* Store filters: hide is plain, dim fades the card until it is pointed at. */
+        .sgai_fhide{display:none !important;}
+        /* The hand list on Dim looks the same as a filter's dim. */
+        .sgai_fdim,[data-sgai-own="show"] .sgai_own{opacity:.3;filter:grayscale(1);transition:opacity .15s,filter .15s;}
+        .sgai_fdim:hover,.sgai_fdim:focus-within,[data-sgai-own="show"] .sgai_own:hover,[data-sgai-own="show"] .sgai_own:focus-within{opacity:1;filter:none;}
+        .home_page_body_ctn:has(> .home_page_takeover_link.sgai_fhide) > :is(.fullscreen-bg,.store_bg_overlay,.static_takeover_ctn,.page_background_holder),
         [data-sgai-own="hide"] .home_page_body_ctn:has(> .home_page_takeover_link.sgai_own) > :is(.fullscreen-bg,.store_bg_overlay,.static_takeover_ctn,.page_background_holder),
         [data-sgai-mode="hide"] .home_page_body_ctn:has(> .home_page_takeover_link.sgai_ai) > :is(.fullscreen-bg,.store_bg_overlay,.static_takeover_ctn,.page_background_holder){display:none !important;}
         [data-sgai-mode="blur"] .home_page_body_ctn:has(> .home_page_takeover_link.sgai_ai:not(:hover)) > :is(.fullscreen-bg,.page_background_holder){filter:blur(12px);}
@@ -290,6 +293,47 @@
         .sgai_dialog button:hover{background:#464d58;}
         .sgai_dialog button.sgai_dialog_main{background:linear-gradient(90deg,#06bfff,#2d73ff);}
         .sgai_dialog button.sgai_dialog_main:hover{background:linear-gradient(90deg,#29c8ff,#4e89ff);}
+        /* Filters panel: a sheet at the right, under the header, so the store stays in view. */
+        .sgai_panel{position:fixed;top:64px;right:16px;z-index:10000;box-sizing:border-box;width:min(380px,calc(100vw - 32px));
+            max-height:calc(100vh - 80px);display:flex;flex-direction:column;user-select:none;background:#1b2838;color:#c6d4df;border-radius:4px;
+            box-shadow:0 10px 40px rgba(0,0,0,.7);font:13px/1.4 "Motiva Sans",Arial,sans-serif;text-align:left;}
+        .sgai_panel{transform-origin:top right;animation:sgai_in 180ms cubic-bezier(.22,1,.36,1);}
+        @keyframes sgai_in{from{opacity:0;transform:scale(.95);}}
+        @keyframes sgai_fade{from{opacity:0;}}
+        .sgai_phead{display:flex;align-items:center;gap:10px;padding:14px 16px 10px;cursor:grab;touch-action:none;user-select:none;}
+        .sgai_phead.sgai_grabbing{cursor:grabbing;}
+        .sgai_pfoot button:active,.sgai_px:active,.sgai_pdel:active,.sgai_seg label:active span{transform:scale(.97);}
+        @media (prefers-reduced-motion:reduce){.sgai_panel{animation-name:sgai_fade;}
+            .sgai_pfoot button:active,.sgai_px:active,.sgai_pdel:active,.sgai_seg label:active span{transform:none;}}
+        .sgai_phead h2{margin:0;padding:0;font:normal 18px/1.2 "Motiva Sans",Arial,sans-serif;color:#fff;text-transform:none;letter-spacing:0;}
+        .sgai_pcount{flex:1;color:#8f98a0;font-variant-numeric:tabular-nums;}
+        .sgai_px,.sgai_pdel{width:28px;height:28px;padding:0;border:0;border-radius:2px;background:transparent;color:#8f98a0;font-size:20px;line-height:1;cursor:pointer;}
+        .sgai_pdel{width:24px;height:24px;font-size:16px;flex:none;}
+        .sgai_px:hover,.sgai_pdel:hover{background:#2a475e;color:#fff;}
+        .sgai_pbody{overflow:auto;padding:0 16px 8px;overscroll-behavior:contain;}
+        .sgai_pgroup{padding:8px 0;border-top:1px solid #2a3f52;}
+        .sgai_pgroup h3{margin:0 0 4px !important;padding:0 !important;font:700 11px/1.4 "Motiva Sans",Arial,sans-serif !important;color:#8f98a0 !important;text-transform:uppercase !important;letter-spacing:.5px !important;}
+        .sgai_prow{display:flex;align-items:center;gap:8px;min-height:32px;}
+        .sgai_plabel{flex:1;min-width:0;}
+        .sgai_pnum{width:44px;-moz-appearance:textfield;appearance:textfield;margin:0 4px;padding:2px 4px;background:#0e141b;color:#fff;border:1px solid #2a475e;border-radius:2px;font:inherit;}
+        .sgai_seg{display:flex;flex:none;background:#0e141b;border-radius:2px;padding:2px;}
+        .sgai_seg label{position:relative;cursor:pointer;}
+        .sgai_seg input{position:absolute;opacity:0;inset:0;margin:0;cursor:pointer;}
+        .sgai_seg span{display:block;padding:4px 9px;border-radius:2px;color:#8f98a0;transition:background-color .12s,color .12s;}
+        .sgai_seg label:hover span{color:#fff;}
+        .sgai_seg input:checked + span{background:#3d6c8d;color:#fff;}
+        .sgai_seg input[value="hide"]:checked + span{background:#b83b3b;}   /* hide is red, like the hidden-list eye */
+        /* Off is the resting state: shown as chosen, but not lit like a rule that is doing something. */
+        .sgai_seg input:is([value=""],[value="skip"],[value="off"]):checked + span{background:#3d4450;}
+        .sgai_pnum::-webkit-inner-spin-button,.sgai_pnum::-webkit-outer-spin-button{-webkit-appearance:none;margin:0;}
+        .sgai_seg input:focus-visible + span{outline:2px solid ${ACCENT};outline-offset:1px;}
+        .sgai_ptag,.sgai_pnum{user-select:text;}
+        .sgai_ptag{box-sizing:border-box;width:100%;margin-top:6px;padding:6px 8px;background:#0e141b;color:#fff;border:1px solid #2a475e;border-radius:2px;font:inherit;}
+        .sgai_ptag:focus,.sgai_pnum:focus{outline:2px solid ${ACCENT};outline-offset:0;}
+        .sgai_pfoot{display:flex;flex-wrap:wrap;gap:6px;padding:10px 16px 14px;border-top:1px solid #2a3f52;}
+        .sgai_pfoot button{padding:6px 10px;border:0;border-radius:2px;cursor:pointer;font:13px "Motiva Sans",Arial,sans-serif;color:#fff;background:#3d4450;}
+        .sgai_pfoot button:hover{background:#464d58;}
+        .sgai_px:focus-visible,.sgai_pdel:focus-visible,.sgai_pfoot button:focus-visible{outline:2px solid ${ACCENT};outline-offset:2px;}
     `;
 
     // A CSP without 'unsafe-inline' blocks GM_addStyle's <style>; a constructed stylesheet still applies,
@@ -1190,6 +1234,12 @@ ${SIGNATURE}`;
     // A card with no title text (the sale pages' big expanded widget) says its name only on the
     // artwork: a second capsule beside the details names the card as a title would.
     const altNamed = (n, t, want) => [...n.querySelectorAll(CAPSULE_IMG)].some(i => !t.contains(i) && namesGame(norm(i.getAttribute('alt')), want));
+    // Every other part of n with text links to this game: its own details, e.g. the hover popup Steam
+    // opens inside a calendar tile (screenshots, tags, "Ignore Game"), which never repeats the name.
+    function ownExtras(n, t, id) {
+        const rest = [...n.children].filter(c => !c.contains(t) && norm(spacedText(c)));
+        return rest.length > 0 && rest.every(c => [...c.querySelectorAll('a[href*="/app/"]')].some(l => appIdOf(l) === id));
+    }
     const namedIn = (n, t, want) => namesGame(addedText(n, t), want) || namesGame(addedText(n, t, textOnly), want) || altNamed(n, t, want);
     // A heading beside the card belongs to a section, unless it is exactly the game's name: then it is
     // the card's title set above the capsule ("Half-Life Franchise" is a section).
@@ -1216,6 +1266,12 @@ ${SIGNATURE}`;
         return { t, sure: false };
     }
 
+    // A .recommendation (curator review) around el, if it holds one game: the class name is generic.
+    function soloCard(el) {
+        const rec = el.closest('.recommendation');
+        return rec && new Set([...rec.querySelectorAll('a[href*="/app/"]')].map(appIdOf)).size === 1 ? rec : null;
+    }
+
     function hideTarget(el, kind, id, name, blind) {
         if (kind === 'title') return null;
         // Steam's old tooltip: one box for every game, holding one #hover_app_<id> per game pointed
@@ -1226,6 +1282,9 @@ ${SIGNATURE}`;
         const row = el.closest('.VideoRow');
         const mid = row && [...row.children].find(c => !c.matches('button') && c.contains(el));
         if (mid) return { t: mid, sure: true };
+        // A curator review: capsule, review text and links, with the name only in the picture's alt.
+        const rec = soloCard(el);
+        if (rec) return { t: rec, sure: true };
         // A sale widget's description is one part of the card its capsule makes: take that card.
         // Grown from the text alone it stops at the tags below it, and half the card stays.
         if (el.matches('.StoreSaleWidgetShortDesc')) {
@@ -1248,6 +1307,7 @@ ${SIGNATURE}`;
             if (!added) { t = n; continue; }                 // adds nothing: a wrapper, absorb it
             if (named) { t = n; continue; }                  // the card's own price / tags / buttons
             if (namedIn(n, t, want)) { t = n; named = true; continue; }
+            if (ownExtras(n, t, id)) { t = n; named = true; continue; }
             break;                                           // somebody else's text: card ended below
         }
         // No name found (a grid card whose only text is "More like this"): for a hand-hidden game, fall
@@ -1294,7 +1354,7 @@ ${SIGNATURE}`;
     // off only when no other entry still holds that card, or the game comes back while listed.
     function untag(m, list, cls) {
         const t = m.target;
-        if (!t || list.some(x => x !== m && x.target === t)) return;
+        if (!t || list.some(x => x !== m && x.target === t && (x.cls || cls) === cls)) return;
         t.classList.remove(cls);
         if (cls === 'sgai_ai') releaseHost(t);
     }
@@ -1346,7 +1406,7 @@ ${SIGNATURE}`;
     // Carousels with games hidden after Steam built them
     // A carousel built with a now-hidden game keeps sizing its strip, thumb and pages for every slide.
     // React owns the count, so the layout for the slides left is laid over it in CSS; nothing is moved.
-    const SLIDES_GONE = () => (OWN === 'hide' ? '.sgai_own' : '') + (OWN === 'hide' && MODE === 'hide' ? ',' : '') + (MODE === 'hide' ? '.sgai_ai' : '');
+    const SLIDES_GONE = () => ['.sgai_fhide', OWN === 'hide' && '.sgai_own', MODE === 'hide' && '.sgai_ai'].filter(Boolean).join(',');
     const packWatch = new WeakSet(), turned = new WeakMap();
     let packFrame = 0;
     const packSoon = () => { if (!packFrame) packFrame = requestAnimationFrame(() => { packFrame = 0; packCarousels(); }); };
@@ -1798,7 +1858,157 @@ ${SIGNATURE}`;
     function remark(slide) {
         const mark = cls => { if (!slide.classList.contains(cls)) slide.classList.add(cls); };
         if (filtering() && managed.some(m => m.target === slide)) mark('sgai_ai');
-        if (ownMarks.some(m => m.target === slide && m.id in hidden)) mark('sgai_own');
+        for (const m of ownMarks) if (m.target === slide && m.cls) mark(m.cls);
+    }
+
+    // Store filters
+    // Rules beyond the hand list: ownership, price, type, reviews, tags. Each is off, dim or hide.
+    // Ownership comes from Steam's own userdata; the rest from Steam's batch item API, about one
+    // request per 100 games, kept for the page's life only.
+    const FILTER_KEY = 'sgai:filters';
+    const FILTER_DEFS = [
+        ['owned',      'Your games', 'In your library'],
+        ['wish',       'Your games', 'On your wishlist'],
+        ['ignored',    'Your games', 'Ignored'],
+        ['followed',   'Your games', 'Followed'],
+        ['nodiscount', 'Price',      'Not on sale'],
+        ['free',       'Price',      'Free to play'],
+        ['notgame',    'Type',       'Not a game (DLC, soundtrack, software, video)'],
+        ['demo',       'Type',       'Demos'],
+        ['early',      'Type',       'Early Access'],
+        ['soon',       'Type',       'Not released yet'],
+        ['adult',      'Content',    'Adult sexual content'],
+        ['lowrev',     'Reviews',    'Rated under {minPct}% positive'],
+        ['fewrev',     'Reviews',    'Fewer than {minReviews} reviews'],
+    ];
+    const USER_RULES = ['owned', 'wish', 'ignored', 'followed'];
+    const LEVELS = ['dim', 'hide'];
+    const intIn = (v, lo, hi, d) => (Number.isInteger(v) && v >= lo && v <= hi ? v : d);
+    function loadFilters() {
+        const v = GM_getValue(FILTER_KEY, null), out = { tags: {}, minPct: 70, minReviews: 50 };
+        if (!v || typeof v !== 'object' || Array.isArray(v)) return out;   // never trust the store
+        for (const [k] of FILTER_DEFS) if (LEVELS.includes(v[k])) out[k] = v[k];
+        if (v.tags && typeof v.tags === 'object')
+            for (const [t, s] of Object.entries(v.tags)) if (/^\d{1,9}$/.test(t) && LEVELS.includes(s)) out.tags[t] = s;
+        out.minPct = intIn(v.minPct, 1, 99, 70);
+        out.minReviews = intIn(v.minReviews, 1, 1e6, 50);
+        return out;
+    }
+    let FILTERS = loadFilters();
+    const saveFilters = () => { try { GM_setValue(FILTER_KEY, FILTERS); } catch (e) { console.warn('[SteamGameAI] could not save filters', e); } };
+    const filtersOn = () => FILTER_DEFS.some(([k]) => FILTERS[k]) || Object.keys(FILTERS.tags).length > 0;
+
+    // What each rule needs: u = the signed-in user's sets, f = the game's item data (undefined while unknown).
+    const RULES = {
+        owned:      (id, f, u) => u.owned.has(id) || DOM_OWNED.has(id),
+        wish:       (id, f, u) => u.wish.has(id),
+        ignored:    (id, f, u) => u.ignored.has(id),
+        followed:   (id, f, u) => u.followed.has(id),
+        nodiscount: (id, f) => !!f && !f.soon && f.price !== null && !f.free && !(f.disc > 0),   // unreleased: own row
+        free:       (id, f) => !!f && f.free,
+        notgame:    (id, f) => !!f && f.type > 1,                                     // 0 game, 1 demo
+        demo:       (id, f) => !!f && f.type === 1,
+        early:      (id, f) => !!f && f.early,
+        soon:       (id, f) => !!f && f.soon,
+        adult:      (id, f) => !!f && f.cd.some(c => c === 3 || c === 4),             // Steam's two sexual-content descriptors
+        // Unreleased games have no reviews to judge: they get their own row above.
+        lowrev:     (id, f) => !!f && !f.soon && f.n >= 10 && f.pct < FILTERS.minPct,
+        fewrev:     (id, f) => !!f && !f.soon && f.n < FILTERS.minReviews,
+    };
+    const USER = { owned: new Set(), wish: new Set(), ignored: new Set(), followed: new Set() };
+    const DOM_OWNED = new Set(), DOM_TAGS = new Map();   // read off capsules, before userdata or item data arrive
+    const META = new Map();                              // appid -> item data; null = asked, or no answer
+
+    // 'own' for the hand list, else the strongest level of any rule that matches, else null.
+    function verdictOf(id, el) {
+        const v = rawVerdict(id, el);
+        // The front page's hover preview: Steam fades the old one out before removing it, and a faded
+        // mark's opacity held them all on screen, stacked. Hide still marks it: packTabs needs that.
+        if ((v === 'dim' || (v === 'own' && OWN === 'show')) && el && el.closest && el.closest('#tab_preview_container')) return null;
+        return v;
+    }
+    function rawVerdict(id, el) {
+        if (id in hidden && OWN !== 'off') return 'own';
+        if (!filtersOn()) return null;
+        if (el && el.closest) {
+            if (el.closest('.ds_owned')) DOM_OWNED.add(id);
+            const tags = el.closest('[data-ds-tagids]')?.dataset.dsTagids;
+            if (tags && !DOM_TAGS.has(id)) try { DOM_TAGS.set(id, JSON.parse(tags).map(String)); } catch (e) { /* not JSON */ }
+        }
+        const f = META.get(id) || undefined;
+        let level = null;
+        const take = l => { if (l === 'hide' || !level) level = l; };
+        for (const [k] of FILTER_DEFS) if (FILTERS[k] && level !== 'hide' && RULES[k](id, f, USER)) take(FILTERS[k]);
+        for (const t of (f && f.tags) || DOM_TAGS.get(id) || []) if (FILTERS.tags[t]) take(FILTERS.tags[t]);
+        if (!f && needsMeta()) wantMeta(id);
+        return level;
+    }
+
+    const needsMeta = () => FILTER_DEFS.some(([k]) => FILTERS[k] && !USER_RULES.includes(k)) || Object.keys(FILTERS.tags).length > 0;
+    const metaQueue = new Set();
+    let metaTimer = 0;
+    function wantMeta(id) {
+        if (META.has(id) || !validId(id)) return;
+        metaQueue.add(id);
+        if (!metaTimer) metaTimer = setTimeout(pumpMeta, 150);
+    }
+    const country = () => (decodeURIComponent((document.cookie.match(/(?:^|; )steamCountry=([^;]*)/) || [])[1] || '').slice(0, 2) || 'US').toUpperCase();
+    function metaOf(it) {
+        const b = it.best_purchase_option, r = (it.reviews && it.reviews.summary_filtered) || {};
+        return { name: typeof it.name === 'string' ? it.name.slice(0, 120) : null, type: Number.isInteger(it.type) ? it.type : 0,
+                 free: !!it.is_free, early: !!it.is_early_access, soon: !!it.is_coming_soon, cd: Array.isArray(it.content_descriptorids) ? it.content_descriptorids : [],
+                 tags: Array.isArray(it.tagids) ? it.tagids.map(String) : [], pct: +r.percent_positive || 0, n: +r.review_count || 0,
+                 price: b ? +b.final_price_in_cents || 0 : null, disc: b ? +b.discount_pct || 0 : 0 };
+    }
+    async function pumpMeta() {
+        metaTimer = 0;
+        const ids = [...metaQueue].slice(0, 100);
+        ids.forEach(id => { metaQueue.delete(id); META.set(id, null); });   // in flight: never asked twice
+        if (!ids.length) return;
+        try {
+            const q = { ids: ids.map(appid => ({ appid: +appid })), context: { language: 'english', country_code: country() },
+                        data_request: { include_tag_count: 20, include_reviews: true } };
+            const r = await fetch('https://api.steampowered.com/IStoreBrowseService/GetItems/v1?input_json=' + encodeURIComponent(JSON.stringify(q)),
+                { credentials: 'omit', signal: AbortSignal.timeout?.(FETCH_TIMEOUT) });
+            for (const it of ((await r.json()).response || {}).store_items || [])
+                if (it && it.success === 1 && validId(String(it.appid))) META.set(String(it.appid), metaOf(it));
+        } catch (e) { console.warn('[SteamGameAI] item data request failed', e); }   // those games stay unfiltered by it
+        refreshIds(new Set(ids));
+        if (metaQueue.size && !metaTimer) metaTimer = setTimeout(pumpMeta, 150);
+    }
+
+    // Owned, wishlist, ignored and followed in one request (the one Steam's own pages make).
+    // Family sharing is not in it, and the store gives a page no token for Steam's family API.
+    let userAsked = false;
+    async function loadUser() {
+        if (userAsked || !USER_RULES.some(k => FILTERS[k])) return;
+        userAsked = true;
+        const ids = a => new Set((Array.isArray(a) ? a : []).map(String).filter(validId));
+        try {
+            const d = await (await fetch('/dynamicstore/userdata/', { credentials: 'include', signal: AbortSignal.timeout?.(FETCH_TIMEOUT) })).json();
+            Object.assign(USER, { owned: ids(d.rgOwnedApps), wish: ids(d.rgWishlist), followed: ids(d.rgFollowedApps),
+                                  ignored: ids(Object.keys(d.rgIgnoredApps || {})) });
+        } catch (e) { console.warn('[SteamGameAI] could not read your library', e); }
+        refreshAll();
+    }
+    // Re-mark the given games everywhere on the page; refreshAll after a rule or the user's data changed.
+    function refreshIds(ids) {
+        for (let i = ownMarks.length - 1; i >= 0; i--) if ((!ids || ids.has(ownMarks[i].id)) && !verdictOf(ownMarks[i].id, ownMarks[i].el)) dropOwn(ownMarks[i], i);
+        for (const el of document.querySelectorAll('[data-sgai-id]')) {
+            const id = el.dataset.sgaiId;
+            if (validId(id) && (!ids || ids.has(id))) ownEntry(el, id);
+        }
+        syncOwnButtons();
+        packSoon();
+    }
+    const refreshAll = () => refreshIds(null);
+    function setFilter(k, level) {
+        FILTERS = loadFilters();                             // another tab may have changed others
+        if (k.startsWith('tag:')) { if (level) FILTERS.tags[k.slice(4)] = level; else delete FILTERS.tags[k.slice(4)]; }
+        else if (level) FILTERS[k] = level; else delete FILTERS[k];
+        saveFilters();
+        loadUser();
+        refreshAll();
     }
 
     // Games you hid yourself
@@ -1807,7 +2017,7 @@ ${SIGNATURE}`;
     const ownMarks = [];
 
     function ownEntry(el, id) {
-        if (!(id in hidden)) return null;
+        if (!verdictOf(id, el)) return null;
         let m = ownMarks.find(x => x.el === el && x.id === id);
         if (!m) { m = { el, id, target: null, sure: true }; ownMarks.push(m); }
         markOwn(m);
@@ -1839,7 +2049,7 @@ ${SIGNATURE}`;
             delete hidden[id];
             // Every mark for the game, not just this capsule's: a copy elsewhere on the page would
             // otherwise stay faded until something else redrew the page.
-            for (let i = ownMarks.length - 1; i >= 0; i--) if (ownMarks[i].id === id) dropOwn(ownMarks[i], i);
+            refreshIds(new Set([id]));                       // a filter may still dim or hide it
         } else {
             hidden[id] = ((cacheGet(id) || {}).name || titleNear(el) || capsuleAlt(el) || '').slice(0, 120);
             // A listing's name for a game is a guess (chart rows have none; previews show screenshot alts).
@@ -1864,20 +2074,24 @@ ${SIGNATURE}`;
 
     // Same card-growing as the AI filter, with the shape fallback (blindTarget) when there is no name:
     // the user picked this game by hand, and half a card left behind is the worst outcome.
+    const CLS = { own: 'sgai_own', hide: 'sgai_fhide', dim: 'sgai_fdim' };
     function markOwn(m) {
         // On a game's own page nearly everything links to it, so a grown card takes whole sections:
         // keep to its carousels of other games, as the AI filter does.
-        const want = m.id in hidden && !(APP_PAGE_ID && !m.el.closest(APP_CAROUSELS)) && m.id !== dlcPageGame();
-        const found = want ? hideTarget(m.el, 'corner', m.id, hidden[m.id] || (cacheGet(m.id) || {}).name, true) : null;
+        const why = verdictOf(m.id, m.el);
+        const want = !!why && !(APP_PAGE_ID && !m.el.closest(APP_CAROUSELS)) && m.id !== dlcPageGame();
+        const cls = CLS[why] || null;
+        const found = want ? hideTarget(m.el, 'corner', m.id, hidden[m.id] || (cacheGet(m.id) || {}).name || (META.get(m.id) || {}).name, true) : null;
         const t = want ? ((found && found.t) || m.el) : null;
         m.sure = !want || !found || found.sure;
-        if (m.target && m.target !== t) untag(m, ownMarks, 'sgai_own');
+        if (m.target && (m.target !== t || m.cls !== cls)) untag(m, ownMarks, m.cls);
         m.target = t;
-        if (t) t.classList.add('sgai_own');
+        m.cls = cls;
+        if (t) t.classList.add(cls);
         packSoon();                                          // a carousel may have lost a slide
     }
     function dropOwn(m, i) {
-        untag(m, ownMarks, 'sgai_own');
+        untag(m, ownMarks, m.cls);
         ownMarks.splice(i, 1);
     }
 
@@ -1886,8 +2100,9 @@ ${SIGNATURE}`;
             const m = ownMarks[i];
             const own = currentId(m.el);
             // Gone, recycled for another game, or taken off the list.
-            if (!m.el.isConnected || (own && own !== m.id) || !(m.id in hidden)) { dropOwn(m, i); continue; }
-            if (force || !m.target || !m.target.isConnected || !m.target.classList.contains('sgai_own')
+            const why = m.el.isConnected && !(own && own !== m.id) && verdictOf(m.id, m.el);
+            if (!why) { dropOwn(m, i); continue; }
+            if (force || !m.target || !m.target.isConnected || CLS[why] !== m.cls || !m.target.classList.contains(m.cls)
                 || (!m.sure && (m.rechecks = (m.rechecks || 0) + 1) <= RECHECKS)) markOwn(m);
         }
     }
@@ -1896,8 +2111,10 @@ ${SIGNATURE}`;
     function reloadHidden() {
         const was = JSON.stringify(hidden);
         hidden = loadHidden();
-        const own = GM_getValue('sgai:own', 'hide') === 'show' ? 'show' : 'hide';
-        if (own !== OWN) { OWN = own; applyOwn(); }
+        const own = loadOwn(), filters = loadFilters();
+        if (own !== OWN || JSON.stringify(filters) !== JSON.stringify(FILTERS)) {   // either may have changed in another tab
+            OWN = own; FILTERS = filters; applyOwn(); loadUser(); refreshAll();
+        }
         if (JSON.stringify(hidden) !== was) {
             for (const el of document.querySelectorAll('[data-sgai-id]')) {
                 const id = el.dataset.sgaiId;
@@ -1917,7 +2134,7 @@ ${SIGNATURE}`;
 
     function shareText(list) {
         const ids = Object.keys(list);
-        return [`Steam games hidden with ${INFO.name || 'Steam AI Content Disclosure Badge'} (${ids.length})`,
+        return [`Steam games hidden with ${INFO.name || 'Better Steam Store'} (${ids.length})`,
             ...ids.map(id => `https://store.steampowered.com/app/${id}/` + (list[id] ? '  ' + list[id] : ''))].join('\n');
     }
 
@@ -2043,6 +2260,190 @@ ${SIGNATURE}`;
         (mode === 'import' ? text : row.querySelector('button')).focus();
     }
 
+    // Tag names for the panel's picker: Steam's popular-tag list, read once a week.
+    async function tagNames() {
+        const c = GM_getValue('sgai:tagnames', null);
+        if (c && Array.isArray(c.list) && Date.now() - c.ts < SWEEP_EVERY * 7) return c.list;
+        try {
+            const r = await (await fetch('/tagdata/populartags/english', { signal: AbortSignal.timeout?.(FETCH_TIMEOUT) })).json();
+            const list = (Array.isArray(r) ? r : []).filter(t => t && validId(String(t.tagid)) && typeof t.name === 'string')
+                .map(t => [String(t.tagid), t.name.slice(0, 60)]);
+            if (list.length) GM_setValue('sgai:tagnames', { ts: Date.now(), list });
+            return list;
+        } catch (e) { return (c && c.list) || []; }
+    }
+
+    // The filters panel: a side sheet, not a modal, so the page shows each change as it is made.
+    let panel = null;
+    function filterPanel() {
+        if (panel) { panel.close(true); return; }
+        const make = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+        const box = make('div', 'sgai_panel');
+        box.setAttribute('role', 'dialog');
+        box.setAttribute('aria-label', 'Store filters');
+        const opener = document.activeElement;
+        let uid = 0;
+        // One row: a label and a choice of levels, as native radios so arrows, Tab and screen readers work.
+        const choice = (label, levels, now, set) => {
+            const row = make('div', 'sgai_prow'), name = 'sgai_r' + (++uid);
+            const seg = make('div', 'sgai_seg');
+            seg.setAttribute('role', 'radiogroup');
+            seg.setAttribute('aria-label', typeof label === 'string' ? label : label.textContent);
+            for (const [value, text] of levels) {
+                const l = make('label'), r = make('input');
+                r.type = 'radio'; r.name = name; r.value = value; r.checked = value === now;
+                r.addEventListener('change', () => r.checked && set(value));
+                l.append(r, make('span', '', text));
+                seg.append(l);
+            }
+            row.append(typeof label === 'string' ? make('span', 'sgai_plabel', label) : label, seg);
+            return row;
+        };
+        const OFF_DIM_HIDE = [['', 'Off'], ['dim', 'Dim'], ['hide', 'Hide']];
+        const group = title => { const g = make('div', 'sgai_pgroup'); g.append(make('h3', '', title)); body.append(g); return g; };
+        const head = make('div', 'sgai_phead'), body = make('div', 'sgai_pbody'), foot = make('div', 'sgai_pfoot');
+        const count = make('span', 'sgai_pcount');
+        const x = make('button', 'sgai_px', '×');
+        x.type = 'button';
+        x.setAttribute('aria-label', 'Close');
+        head.append(make('h2', '', 'Store filters'), count, x);
+
+        function draw() {
+            FILTERS = loadFilters();
+            hidden = loadHidden();
+            body.textContent = '';
+            const mine = group('Your list');
+            mine.append(choice(`Games you hid (${hiddenCount()})`, [['off', 'Off'], ['show', 'Dim'], ['hide', 'Hide']], OWN, v => setOwn(v)));
+            mine.lastChild.querySelector('.sgai_seg').dataset.key = 'own';
+            const ai = group('AI disclosure');
+            ai.append(choice('AI-made content', [['skip', 'Off'], ['badge', 'Badge'], ['blur', 'Blur'], ['hide', 'Hide']], MODE, v => setMode(v)));
+            ai.lastChild.querySelector('.sgai_seg').dataset.key = 'mode';
+            const groups = {};
+            for (const [k, g, text] of FILTER_DEFS) {
+                const label = make('span', 'sgai_plabel');
+                // "{minPct}" in a label is the rule's number, edited in place.
+                for (const part of text.split(/(\{\w+\})/)) {
+                    const m = /^\{(\w+)\}$/.exec(part);
+                    if (!m) { label.append(part); continue; }
+                    const n = make('input', 'sgai_pnum');
+                    n.type = 'number'; n.min = 1; n.max = m[1] === 'minPct' ? 99 : 1e6; n.value = FILTERS[m[1]];
+                    n.setAttribute('aria-label', m[1] === 'minPct' ? 'Percent positive' : 'Number of reviews');
+                    n.addEventListener('change', () => {
+                        const v = Math.round(+n.value);
+                        if (!(v >= +n.min && v <= +n.max)) { n.value = FILTERS[m[1]]; return; }
+                        FILTERS = loadFilters(); FILTERS[m[1]] = v; saveFilters(); refreshAll(); showCount();
+                    });
+                    label.append(n);
+                }
+                (groups[g] = groups[g] || group(g)).append(choice(label, OFF_DIM_HIDE, FILTERS[k] || '', v => { setFilter(k, v); showCount(); }));
+            }
+            const tags = group('Tags');
+            const add = make('input', 'sgai_ptag');
+            add.placeholder = 'Add a tag…';
+            add.setAttribute('aria-label', 'Add a tag to filter');
+            const list = make('datalist');
+            list.id = 'sgai_taglist';
+            add.setAttribute('list', list.id);
+            tags.append(add, list);
+            tagNames().then(names => {
+                const byId = new Map(names);
+                for (const [, n] of names) list.append(Object.assign(make('option'), { value: n }));
+                const take = () => {
+                    const hit = names.find(([, n]) => n.toLowerCase() === add.value.trim().toLowerCase());
+                    if (!hit) return;
+                    setFilter('tag:' + hit[0], 'hide');
+                    draw();
+                    body.querySelector('.sgai_ptag')?.focus();
+                };
+                add.addEventListener('change', take);
+                for (const [id, level] of Object.entries(FILTERS.tags)) {
+                    const label = make('span', 'sgai_plabel', byId.get(id) || `Tag ${id}`);
+                    const row = choice(label, [['dim', 'Dim'], ['hide', 'Hide']], level, v => { setFilter('tag:' + id, v); showCount(); });
+                    const del = make('button', 'sgai_pdel', '×');
+                    del.type = 'button';
+                    del.setAttribute('aria-label', `Stop filtering ${label.textContent}`);
+                    del.addEventListener('click', () => { setFilter('tag:' + id, ''); draw(); });
+                    row.append(del);
+                    tags.insertBefore(row, add);
+                }
+            });
+            showCount();
+        }
+        function showCount() {
+            const n = new Set([...document.querySelectorAll('.sgai_fhide, .sgai_fdim, .sgai_own')]).size;
+            count.textContent = n ? `${n} on this page` : '';
+        }
+        const button = (label, act) => { const b = make('button', '', label); b.type = 'button'; b.addEventListener('click', act); foot.append(b); return b; };
+        button('Export list', () => shareDialog('export'));
+        button('Import list', () => shareDialog('import'));
+        button('Show all I hid', () => { unhideAll(); draw(); });
+        button('Reset filters', () => {
+            const was = JSON.stringify(loadFilters());
+            FILTERS = { tags: {}, minPct: 70, minReviews: 50 };
+            saveFilters(); refreshAll(); draw();
+            // Undo for one reset, until the panel closes.
+            foot.querySelector('.sgai_pundo')?.remove();
+            const undo = button('Undo reset', () => {
+                FILTERS = JSON.parse(was); saveFilters(); loadUser(); refreshAll(); undo.remove(); draw();
+            });
+            undo.classList.add('sgai_pundo');
+        });
+        const onKey = e => { if (e.key === 'Escape' && !document.querySelector('.sgai_dialog_back')) { e.stopPropagation(); box.close(); } };
+        // Animated from the × and the eye, instant on Escape. Fade only under reduced motion.
+        box.close = animate => {
+            if (panel !== box) return;
+            panel = null;
+            removeEventListener('keydown', onKey, true);
+            const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+            if (!animate || !box.animate) box.remove();
+            else box.animate(calm ? [{ opacity: 1 }, { opacity: 0 }] : [{ opacity: 1, transform: 'scale(1)' }, { opacity: 0, transform: 'scale(.95)' }],
+                { duration: 150, easing: 'cubic-bezier(.22,1,.36,1)', fill: 'forwards' }).finished.then(() => box.remove(), () => box.remove());
+            syncOwnButtons();
+            if (opener && opener.isConnected && opener !== document.body) opener.focus();
+        };
+        x.addEventListener('click', () => box.close(true));
+        // Drag the header to move the panel. Not saved: it opens in the corner again next time.
+        head.addEventListener('pointerdown', e => {
+            if (e.button !== 0 || e.target.closest('button')) return;
+            const r = box.getBoundingClientRect(), dx = e.clientX - r.left, dy = e.clientY - r.top;
+            head.setPointerCapture(e.pointerId);
+            head.classList.add('sgai_grabbing');
+            const move = m => {
+                // Keep 40px of the panel on screen so it can always be grabbed back.
+                box.style.left = Math.min(Math.max(m.clientX - dx, 40 - r.width), innerWidth - 40) + 'px';
+                box.style.top = Math.min(Math.max(m.clientY - dy, 0), innerHeight - 40) + 'px';
+                box.style.right = 'auto';
+            };
+            const up = () => {
+                head.classList.remove('sgai_grabbing');
+                head.removeEventListener('pointermove', move);
+                head.removeEventListener('pointerup', up);
+                head.removeEventListener('pointercancel', up);
+            };
+            head.addEventListener('pointermove', move);
+            head.addEventListener('pointerup', up);
+            head.addEventListener('pointercancel', up);
+        });
+        addEventListener('keydown', onKey, true);
+        box.append(head, body, foot);
+        box.showCount = showCount;
+        draw();
+        document.body.append(box);
+        panel = box;
+        syncOwnButtons();                                    // aria-expanded on the eye
+        x.focus();
+    }
+
+    // The header eyes and the panel show the same two modes: whichever changes, the other follows.
+    function syncPanel() {
+        if (!panel) return;
+        for (const [key, now] of [['own', OWN], ['mode', MODE]])
+            for (const r of panel.querySelectorAll(`.sgai_seg[data-key="${key}"] input`)) r.checked = r.value === now;
+        const label = panel.querySelector('.sgai_seg[data-key="own"]')?.parentElement.querySelector('.sgai_plabel');
+        if (label) label.textContent = `Games you hid (${hiddenCount()})`;
+        panel.showCount();
+    }
+
     function unhideAll() {
         hidden = loadHidden();                               // the count as it stands, other tabs included
         const n = hiddenCount();
@@ -2050,8 +2451,7 @@ ${SIGNATURE}`;
         if (!confirm(`Show all ${n} hidden game${n === 1 ? '' : 's'} again?`)) return;
         hidden = {};
         saveHidden();
-        for (const m of ownMarks.splice(0)) m.target?.classList.remove('sgai_own');
-        syncOwnButtons();
+        refreshAll();                                        // filters may still hold some of them
         syncHoverButton();
         packSoon();
     }
@@ -2277,8 +2677,9 @@ ${SIGNATURE}`;
         // A sale widget is a whole card (image on one side, title, tags and buttons on the other),
         // and pointing at its text half is still pointing at that game. A trailer carousel's card too:
         // read from its link, since Steam swaps the next game into the same nodes and our tag goes stale.
-        const card = target.closest('.StoreSaleWidgetOuterContainer, .LibraryAssetExpandedDisplay, .VideoRow > :not(button)');
-        if (card) {
+        // A curator review too: capsule, review text and "read more" line each picked their own spot before.
+        const card = target.closest('.StoreSaleWidgetOuterContainer, .LibraryAssetExpandedDisplay, .VideoRow > :not(button), .recommendation');
+        if (card && (!card.matches('.recommendation') || soloCard(card))) {
             const id = appIdOf(card.querySelector('a[href*="/app/"]'));
             if (validId(id)) return { el: card, id };
         }
@@ -2370,6 +2771,21 @@ ${SIGNATURE}`;
         }
     }
 
+    // The entry that held a card left with a node Steam removed (a calendar tile's hover popup) while
+    // the card stays. Its claim lives on the card, out of that node's reach: lift it, and send the
+    // card's other links for this game back through scan() so one of them takes the card over.
+    function handOver(t, id) {
+        if (!t || !t.isConnected) return;
+        const claim = `[data-sgai-card~="${id}"]`;
+        for (const h of [t.closest(claim), ...t.querySelectorAll(claim)]) if (h) unclaim(h, 'data-sgai-card', id);
+        for (const el of t.querySelectorAll(`[data-sgai-id="${id}"]`)) {
+            if (managed.some(x => x.el === el)) continue;
+            seen.delete(el);
+            delete el.dataset.sgai;
+            delete el.dataset.sgaiId;
+        }
+    }
+
     // Both filters hang off two attributes on <html>, which some pages (the charts app re-renders the
     // whole document) drop. Cheap to check, so checked on every touch and watched besides.
     function keepFlags() {
@@ -2387,7 +2803,7 @@ ${SIGNATURE}`;
         const todo = [];
         for (let i = managed.length - 1; i >= 0; i--) {
             const m = managed[i];
-            if (!m.el.isConnected) { detach(m); managed.splice(i, 1); continue; }
+            if (!m.el.isConnected) { const t = m.target; detach(m); managed.splice(i, 1); handOver(t, m.id); continue; }
             const own = currentId(m.el);
             if (own && own !== m.id) { detach(m); managed.splice(i, 1); continue; }
             if (force || !placedOk(m)) { todo.push(m); continue; }
@@ -2523,7 +2939,7 @@ ${SIGNATURE}`;
             el.dataset.sgai = 'pending';
             // A game the user hid goes now, wherever it is on the page. Waiting for it to scroll
             // into view, as the AI lookups do, would leave it sitting there further down the list.
-            if (id in hidden) ownEntry(el, id);
+            ownEntry(el, id);
             io.observe(el);
         }
     }
@@ -2535,7 +2951,7 @@ ${SIGNATURE}`;
 
     // The hide button redraws its icon as it moves between games; that must not read as the page
     // changing, or every pointer move over a listing would set off a full sweep.
-    const ourNode = n => n.nodeType === 1 && !!n.closest('.sgai_badge, .sgai_eye, .sgai_hide, .sgai_title_hide, .sgai_eye_follow, .sgai_dialog_back');
+    const ourNode = n => n.nodeType === 1 && !!n.closest('.sgai_badge, .sgai_eye, .sgai_hide, .sgai_title_hide, .sgai_eye_follow, .sgai_dialog_back, .sgai_panel');
     function worthLooking(records) {
         if (!records) return true;
         for (const r of records) {
@@ -2556,6 +2972,7 @@ ${SIGNATURE}`;
             scan,            // …and scanned again here as that game. Runs in every mode.
             ensureEye,
             ensureFollow,
+            ensureMenuItem,
             onNavigate,      // in case the history hook never fired: some sandboxes patch a copy
             readAppPage,     // still waiting on a pushState arrival
             packSoon,        // a carousel that just arrived gets watched from its first slides on
@@ -2641,6 +3058,18 @@ ${SIGNATURE}`;
         blur:  { open: true,  label: 'blur disclosed games until hovered' },
         hide:  { open: false, label: 'hide disclosed games' },
     };
+    const SLIDERS_SVG = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path fill="currentColor" d="M3 17v2h6v-2H3zM3 5v2h10V5H3zm10 16v-2h8v-2h-8v-2h-2v6h2zM7 9v2H3v2h4v2h2V9H7zm14 4v-2H11v2h10zm-6-4h2V7h4V5h-4V3h-2v6z"/></svg>';
+    // "Store filters" in Steam's own account menu, under its Store preferences. Signed out there is no menu.
+    function ensureMenuItem() {
+        const prefs = document.querySelector('#account_dropdown a.popup_menu_item[href*="/account/preferences"]');
+        if (!prefs || prefs.parentElement.querySelector('.sgai_menu_item')) return;
+        const a = document.createElement('a');
+        a.className = 'popup_menu_item sgai_menu_item';
+        a.href = '#';
+        a.textContent = 'Store filters';
+        a.addEventListener('click', e => { e.preventDefault(); filterPanel(); });
+        prefs.after(a);
+    }
     const EYE_SVG = {
         open: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48"><path fill="currentColor" d="M24 9C14 9 5.46 15.22 2 24c3.46 8.78 12 15 22 15 10.01 0 18.54-6.22 22-15-3.46-8.78-11.99-15-22-15zm0 25c-5.52 0-10-4.48-10-10s4.48-10 10-10 10 4.48 10 10-4.48 10-10 10zm0-16c-3.31 0-6 2.69-6 6s2.69 6 6 6 6-2.69 6-6-2.69-6-6-6z"/></svg>',
         shut: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48"><path fill="currentColor" d="M24 14c5.52 0 10 4.48 10 10 0 1.29-.26 2.52-.71 3.65l5.85 5.85c3.02-2.52 5.4-5.78 6.87-9.5-3.47-8.78-12-15-22.01-15-2.8 0-5.48.5-7.97 1.4l4.32 4.31c1.13-.44 2.36-.71 3.65-.71zM4 8.55l4.56 4.56.91.91C6.17 16.6 3.56 20.03 2 24c3.46 8.78 12 15 22 15 3.1 0 6.06-.6 8.77-1.69l.85.85L39.45 44 42 41.46 6.55 6 4 8.55zM15.06 19.6l3.09 3.09c-.09.43-.15.86-.15 1.31 0 3.31 2.69 6 6 6 .45 0 .88-.06 1.3-.15l3.09 3.09C27.06 33.6 25.58 34 24 34c-5.52 0-10-4.48-10-10 0-1.58.4-3.06 1.06-4.4zm8.61-1.57 6.3 6.3L30 24c0-3.31-2.69-6-6-6l-.33.03z"/></svg>',
@@ -2658,6 +3087,7 @@ ${SIGNATURE}`;
             b.title = `AI disclosure: ${EYE[MODE].label}\nClick to cycle. Next: ${EYE[nextMode()].label}\n\n${SIGNATURE}`;
             b.setAttribute('aria-label', `AI-disclosed games: ${EYE[MODE].label}. Next: ${EYE[nextMode()].label}`);
         }
+        syncPanel();
     }
 
     // A game's own page has no card for the pointer's button, so its title gets one. It adds or removes
@@ -2691,12 +3121,15 @@ ${SIGNATURE}`;
         const n = hiddenCount();
         for (const b of [ownEye, followOwn]) {
             if (!b) continue;
-            b.dataset.mode = OWN === 'hide' && n ? 'hide' : 'skip';   // lit only when it is doing something
-            b.innerHTML = EYE_SVG[OWN === 'hide' ? 'shut' : 'open'];
-            b.title = `Games you hid yourself: ${n} on the list, ${OWN === 'hide' ? 'hidden' : 'shown (faded)'}\n` +
-                `Click to ${OWN === 'hide' ? 'show them again' : 'hide them'}. Alt-click to empty the list.\n\n${SIGNATURE}`;
-            b.setAttribute('aria-label', `Games you hid yourself: ${n}, ${OWN === 'hide' ? 'hidden' : 'shown'}. Alt+Enter empties the list.`);
+            const busy = (OWN === 'hide' && n > 0) || filtersOn();
+            b.dataset.mode = busy ? 'hide' : 'skip';         // lit only when it is doing something
+            if (!b.firstChild) b.innerHTML = SLIDERS_SVG;   // it opens settings now, so it looks like settings
+            b.title = `Store filters: ${n} game${n === 1 ? '' : 's'} you hid, ${{ hide: 'hidden', show: 'dimmed', off: 'turned off' }[OWN]}${filtersOn() ? ', plus your filters' : ''}\n` +
+                `Click to open the filters.\n\n${SIGNATURE}`;
+            b.setAttribute('aria-label', `Store filters: ${n} games you hid${filtersOn() ? ', filters on' : ''}`);
+            b.setAttribute('aria-expanded', String(!!panel));
         }
+        syncPanel();
     }
 
     function makeEyeButton(className, act) {
@@ -2713,7 +3146,7 @@ ${SIGNATURE}`;
         return b;
     }
     const aiEyeAct = () => setMode(nextMode());
-    const ownEyeAct = e => (e.altKey ? unhideAll() : setOwn(OWN === 'hide' ? 'show' : 'hide'));
+    const ownEyeAct = () => filterPanel();
 
     // A selector list returns the first match in DOCUMENT order, and #global_header .content is an
     // ancestor of both other hosts and would always win, so the candidates are tried in order.
@@ -2950,9 +3383,7 @@ ${SIGNATURE}`;
             setMode(nextMode());
             alert(`AI-disclosed games: ${EYE[MODE].label}.\n(The menu label updates on the next page load.)`);
         });
-        GM_registerMenuCommand(`Show all games you hid (${hiddenCount()})`, unhideAll);
-        GM_registerMenuCommand(`Export hidden games (${hiddenCount()})`, () => shareDialog('export'));
-        GM_registerMenuCommand('Import hidden games', () => shareDialog('import'));
+        GM_registerMenuCommand('Store filters', filterPanel);
         GM_registerMenuCommand('Clear AI disclosure cache', () => {
             if (typeof GM_listValues !== 'function') {        // not every manager has it
                 alert('This userscript manager cannot list stored values, so the cache can only be\ncleared from its own storage editor.');
@@ -2980,9 +3411,11 @@ ${SIGNATURE}`;
             { attributes: true, attributeFilter: ['data-sgai-mode', 'data-sgai-own'] });
         pageObserver.observe(document.documentElement, { childList: true, subtree: true });
         scan();
+        loadUser();
         readAppPage();
         ensureEye();
         ensureFollow();
+        ensureMenuItem();
         packSoon();
         prefetchReady = true;                                // what is on screen gets looked up first
         prefetchSoon(2000);
