@@ -1,9 +1,9 @@
 // ==UserScript==
 // @name         AniList - BTVA Connector
 // @namespace    https://github.com/ceeprus
-// @version      1.0.17
+// @version      1.0.18
 // @description  Swap a voice actor's AniList roles for their Behind The Voice Actors roles: games, dubs, movies and more
-// @icon         https://raw.githubusercontent.com/ceeprus/userscript/main/assets/icon-anilist-64.png
+// @icon         https://raw.githubusercontent.com/ceeprus/userscript/main/assets/icon-anilist.png
 // @author       ceeprus
 // @license      MIT
 // @match        https://anilist.co/*
