@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Steam - Better Store
 // @namespace    https://github.com/ceeprus/userscript
-// @version      2.54.1
+// @version      2.55.0
 // @description  Cleans up the Steam store: hide or dim games you own, games your family shares, wishlisted or ignored games, games not on sale, DLC and soundtracks, low-rated games, tags you pick, and games with an AI Generated Content Disclosure (badged on capsules and game pages). Hide any game by hand with the eye on its capsule.
 // @author       ceeprus
 // @homepage     https://github.com/ceeprus/userscript
@@ -2543,7 +2543,9 @@ ${SIGNATURE}`;
             hidden = loadHidden();
             body.textContent = '';
             const mine = group('Hidden games');
-            mine.append(choice(`Games you hid (${hiddenCount()})`, [['off', 'Off'], ['show', 'Dim'], ['hide', 'Hide']], OWN, v => setOwn(v)));
+            const hid = make('span', 'sgai_plabel', 'Games you hid');
+            hid.append(ruleCount('own'));
+            mine.append(choice(hid, [['off', 'Off'], ['show', 'Dim'], ['hide', 'Hide']], OWN, v => setOwn(v)));
             mine.lastChild.querySelector('.sgai_seg').dataset.key = 'own';
             mine.append(listActions());
             const ai = choice('AI-made content', [['skip', 'Off'], ['badge', 'Badge'], ['blur', 'Blur'], ['hide', 'Hide']], MODE, v => setMode(v));
@@ -2565,6 +2567,7 @@ ${SIGNATURE}`;
                     });
                     label.append(n);
                 }
+                label.append(ruleCount(k));
                 const row = choice(label, OFF_DIM_HIDE, FILTERS[k] || '', v => { setFilter(k, v); showCount(); });
                 if (k === 'family') familyRow(label);
                 (groups[g] = groups[g] || group(g)).append(row);
@@ -2592,10 +2595,11 @@ ${SIGNATURE}`;
                 add.addEventListener('change', take);
                 for (const [id, level] of Object.entries(FILTERS.tags)) {
                     const label = make('span', 'sgai_plabel', byId.get(id) || `Tag ${id}`);
+                    label.append(ruleCount('tag:' + id));
                     const row = choice(label, OFF_DIM_HIDE, level, v => { setFilter('tag:' + id, v); showCount(); });
                     tags.insertBefore(row, add);
                 }
-                countOn();
+                showCount();
             });
             showCount();
         }
@@ -2664,11 +2668,28 @@ ${SIGNATURE}`;
             if (!mySteamId()) { re.disabled = true; re.title = 'Sign in to Steam first'; re.setAttribute('aria-label', re.title); }
             label.append(re);                                // in the label: the level column stays aligned
         }
+        // Games taken off or dimmed on this page, AI-made ones included when hidden or blurred.
         function showCount() {
-            const n = new Set([...document.querySelectorAll('.sgai_fhide, .sgai_fdim, .sgai_own')]).size;
-            count.textContent = n ? `${n} on this page` : '';
+            const ai = MODE === 'hide' || MODE === 'blur' ? document.querySelectorAll('.sgai_ai').length : 0;
+            const off = ai ? ', .sgai_ai' : '';
+            const n = new Set([...document.querySelectorAll('.sgai_fhide, .sgai_fdim, .sgai_own' + off)]).size;
+            const set = (el, t) => { if (el && el.textContent !== t) el.textContent = t; };   // the 1 s tick must not churn the DOM
+            set(count, n ? `${n} on this page` : '');
+            set(body.querySelector('.sgai_seg[data-key="mode"]')?.parentElement.querySelector('.sgai_plabel'), 'AI-made content' + (ai ? ` (${ai})` : ''));
+            // Each rule's own share of the marks: a game caught by two rules counts in both.
+            const per = {}, add = k => { per[k] = (per[k] || 0) + 1; };
+            for (const m of ownMarks) {
+                if (!m.target || !m.target.isConnected) continue;
+                if (m.cls === 'sgai_own') { add('own'); continue; }
+                if (m.cls !== 'sgai_fhide' && m.cls !== 'sgai_fdim') continue;
+                const f = META.get(m.id) || undefined;
+                for (const [k] of FILTER_DEFS) if (FILTERS[k] && RULES[k](m.id, f, USER)) add(k);
+                for (const t of (f && f.tags) || DOM_TAGS.get(m.id) || []) if (FILTERS.tags[t]) add('tag:' + t);
+            }
+            for (const el of body.querySelectorAll('.sgai_prule')) set(el, per[el.dataset.rule] ? ` (${per[el.dataset.rule]})` : '');
             countOn();
         }
+        const ruleCount = k => { const s = make('span', 'sgai_prule'); s.dataset.rule = k; return s; };
         // The footer is about the filters only; the hand list has its own buttons in its group.
         act(foot, 'reset', 'Reset filters', () => {
             const was = JSON.stringify(loadFilters());
@@ -2689,6 +2710,7 @@ ${SIGNATURE}`;
         box.close = animate => {
             if (panel !== box) return;
             panel = null;
+            clearInterval(tick);
             removeEventListener('keydown', onKey, true);
             const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
             if (!animate || !box.animate) box.remove();
@@ -2724,6 +2746,8 @@ ${SIGNATURE}`;
         box.append(head, body, foot);
         box.showCount = showCount;
         box.redraw = draw;
+        // AI checks finish after the panel opens, and more load as the page scrolls: keep the counts current.
+        const tick = setInterval(showCount, 1000);
         draw();
         document.body.append(box);
         panel = box;
@@ -2736,8 +2760,6 @@ ${SIGNATURE}`;
         if (!panel) return;
         for (const [key, now] of [['own', OWN], ['mode', MODE]])
             for (const r of panel.querySelectorAll(`.sgai_seg[data-key="${key}"] input`)) r.checked = r.value === now;
-        const label = panel.querySelector('.sgai_seg[data-key="own"]')?.parentElement.querySelector('.sgai_plabel');
-        if (label) label.textContent = `Games you hid (${hiddenCount()})`;
         panel.showCount();
     }
 
