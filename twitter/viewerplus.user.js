@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         Twitter - Viewer +
 // @namespace    https://github.com/ceeprus
-// @version      1.55
-// @description  Adds a panel to X profiles that hides pinned posts, replies, quotes, retweets, plain posts, media posts or text-only posts, each with a live count. Hides promoted posts. Also has toggles for compact media, hiding post text, media or the engagement bar, a "show only checked" mode, fast retweets, hiding "Post Video" from the video menu, and the browser's own right-click menu on photos. Matches your X theme and accent colour.
+// @version      1.56
+// @description  Adds a panel to X profiles that hides pinned posts, replies, quotes, retweets, plain posts, media posts or text-only posts, each with a live count. Hides promoted posts and the "Discover more" posts under a thread. Also has toggles for compact media, hiding post text, media or the engagement bar, a "show only checked" mode, fast retweets, hiding "Post Video" from the video menu, and the browser's own right-click menu on photos. Matches your X theme and accent colour.
 // @author       ceeprus
 // @icon         https://raw.githubusercontent.com/ceeprus/userscript/main/assets/icon-x.png
 // @match        https://x.com/*
@@ -89,6 +89,7 @@
     feedFilter:     'M4.25 5.61C6.27 8.2 10 13 10 13v6c0 .55.45 1 1 1h2c.55 0 1-.45 1-1v-6s3.72-4.8 5.74-7.39A.998.998 0 0 0 18.95 4H5.04c-.83 0-1.3.95-.79 1.61z',
     chevron:        'M3.543 8.96l1.414-1.42L12 14.59l7.043-7.05 1.414 1.42L12 17.41z',
     reset:          'M17.65 6.35C16.2 4.9 14.21 4 12 4c-4.42 0-7.99 3.58-7.99 8s3.57 8 7.99 8c3.73 0 6.84-2.55 7.73-6h-2.08c-.82 2.33-3.04 4-5.65 4-3.31 0-6-2.69-6-6s2.69-6 6-6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z',
+    hideDiscover:   'M12 10.9c-.61 0-1.1.49-1.1 1.1s.49 1.1 1.1 1.1c.61 0 1.1-.49 1.1-1.1s-.49-1.1-1.1-1.1zM12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm2.19 12.19L6 18l3.81-8.19L18 6l-3.81 8.19z',
     hideAds:        'M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zM4 12c0-4.42 3.58-8 8-8 1.85 0 3.55.63 4.9 1.69L5.69 16.9C4.63 15.55 4 13.85 4 12zm8 8c-1.85 0-3.55-.63-4.9-1.69L18.31 7.1C19.37 8.45 20 10.15 20 12c0 4.42-3.58 8-8 8z',
   };
 
@@ -108,6 +109,7 @@
   state.hidePostVideo = false; // removes "Post Video" from the video right-click menu
   state.nativePhotoMenu = false; // right-clicking a photo opens the browser's menu, not X's
   state.hideAds = true; // hides promoted posts ("Ad from ...")
+  state.hideDiscover = true; // hides the "Discover more" posts X appends under a thread
   state.feedFilter = false; // drops hidden posts from X's feed data instead of shrinking their rows
   state.loadAhead = true; // asks X for the next page early while filtering, so scrolling never stalls
 
@@ -330,6 +332,7 @@
     // Ads are a filter with a count, but "Show only checked" never applies to them.
     const filterRows = FILTERS.concat(
       { key: 'hideAds', label: 'Hide ads' },
+      { key: 'hideDiscover', label: 'Hide Discover more' },
       { key: 'invert',  label: 'Show only checked' });
     const tools = [
       { key: 'fastRetweet',   label: 'Fast retweet' },
@@ -579,7 +582,7 @@
   }
 
   function resetAll() {
-    Object.keys(state).forEach(k => { state[k] = k === 'hideAds' || k === 'loadAhead'; }); // back to defaults
+    Object.keys(state).forEach(k => { state[k] = k === 'hideAds' || k === 'hideDiscover' || k === 'loadAhead'; }); // back to defaults
     Object.keys(sidebarHidden).forEach(k => { sidebarHidden[k] = false; });
     FILTERS.forEach(f => hiddenIds[f.key].clear());
     invertHidden.clear();
@@ -831,8 +834,40 @@
       el.childElementCount === 0 && el.textContent.trim() === 'Ad' &&
       !el.closest(QUOTE_SEL + ', ' + TEXT_SEL + ', ' + NAME_SEL + ', [dir="auto"]'));
   }
+  // "Discover more" under a thread: a heading, then unrelated posts as later sibling cells. Old app: the heading
+  // is its own cell. New app: it shares a row with the first post. That cell gets a marker and a sibling rule
+  // hides it and what follows, up to the next section ("Show probable spam" button, "Probable spam" heading).
+  const DISC_MARK = 'data-cee-vp-discover';
+  const DISC_END  = 'data-cee-vp-discover-end';
+  const DISC_RANGE = ':is([' + DISC_MARK + '], [' + DISC_MARK + '] ~ *):not([' + DISC_END + '], [' + DISC_END + '] ~ *)';
+  const DISC_CSS = '[data-testid="cellInnerDiv"]' + DISC_RANGE + '{display:none!important}' +
+    'main li[data-index]' + DISC_RANGE +
+    '{height:1px!important;overflow:hidden!important;visibility:hidden!important;overflow-anchor:none}';
+  const discIds = new Set(); // posts under the heading on this page, for the counter
+  let discPath = null;
+  function markDiscover() {
+    if (location.pathname !== discPath) { discPath = location.pathname; discIds.clear(); }
+    if (!/\/status\/\d+/.test(discPath)) return;
+    let inside = false, endFound = false;
+    document.querySelectorAll(CELL_SEL).forEach(cell => {
+      const h = cell.querySelector('h2');
+      const mark = !inside && !!h && h.textContent.trim() === 'Discover more';
+      // The first later cell that opens another section: a heading of its own, or a button row with no post.
+      const end = inside && !endFound && cell.textContent.trim() !== '' && (!!h || !cell.querySelector(TWEET_SEL));
+      if (mark) inside = true;
+      if (end) endFound = true;
+      if (mark !== cell.hasAttribute(DISC_MARK)) cell.toggleAttribute(DISC_MARK, mark);
+      if (end !== cell.hasAttribute(DISC_END)) cell.toggleAttribute(DISC_END, end);
+    });
+    document.querySelectorAll(CELL_SEL.split(', ').map(c => c + DISC_RANGE).join(', ')).forEach(cell => {
+      const link = cell.querySelector('[data-href], a[href*="/status/"]');
+      const id = link && (link.getAttribute('data-href') || link.getAttribute('href')).match(/\/status\/(\d+)/);
+      if (id) addCapped(discIds, id[1]);
+    });
+  }
   function writeAdCss() {
-    const css = state.hideAds ? AD_CSS : '';
+    markDiscover();
+    const css = (state.hideAds ? AD_CSS : '') + (state.hideDiscover ? DISC_CSS : '');
     if (adStyle.textContent !== css) adStyle.textContent = css;
     document.querySelectorAll(CELL_SEL).forEach(cell => {
       const mark = hasAdLabel(cell);
@@ -1215,6 +1250,7 @@
       FILTERS.forEach(f => setCount(f.key, state.invert ? 0 : hiddenIds[f.key].size, state.invert ? 0 : seen[f.key].size));
       setCount('invert', invertHidden.size, anyFilterOn ? allSeen.size : 0);
       setCount('hideAds', adIds.size, adIds.size);
+      setCount('hideDiscover', discIds.size, discIds.size);
       // Pinned posts only exist on a profile feed.
       const pinRow = box.querySelector('[data-row="pinned"]');
       const pinDisplay = owner ? 'flex' : 'none'; // the row is a flex line; '' would drop that
