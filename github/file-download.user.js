@@ -1,7 +1,7 @@
 // ==UserScript==
-// @name         GitHub - Quick File Download
+// @name         GitHub - Lazy QOL
 // @namespace    https://github.com/
-// @version      1.0.0
+// @version      1.0.1
 // @description  Adds a download button to every file row in a repo folder, and a ZIP link to every folder row
 // @icon         https://raw.githubusercontent.com/ceeprus/userscript/main/assets/icon-github.png
 // @author       ceeprus
