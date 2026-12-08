@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Steam - Better Store
 // @namespace    https://github.com/ceeprus/userscript
-// @version      2.54.0
+// @version      2.54.1
 // @description  Cleans up the Steam store: hide or dim games you own, games your family shares, wishlisted or ignored games, games not on sale, DLC and soundtracks, low-rated games, tags you pick, and games with an AI Generated Content Disclosure (badged on capsules and game pages). Hide any game by hand with the eye on its capsule.
 // @author       ceeprus
 // @homepage     https://github.com/ceeprus/userscript
@@ -2661,11 +2661,11 @@ ${SIGNATURE}`;
                 re.disabled = true; re.classList.add('sgai_busy'); re.setAttribute('aria-busy', 'true');
                 loadFamily(true).then(() => { if (panel === box) { draw(); body.querySelector('.sgai_pref')?.focus(); } });
             });
-            if (!mySteamId()) { re.disabled = true; re.title = 'Sign in to Steam first'; }
+            if (!mySteamId()) { re.disabled = true; re.title = 'Sign in to Steam first'; re.setAttribute('aria-label', re.title); }
             label.append(re);                                // in the label: the level column stays aligned
         }
         function showCount() {
-            const n =new Set([...document.querySelectorAll('.sgai_fhide, .sgai_fdim, .sgai_own')]).size;
+            const n = new Set([...document.querySelectorAll('.sgai_fhide, .sgai_fdim, .sgai_own')]).size;
             count.textContent = n ? `${n} on this page` : '';
             countOn();
         }
