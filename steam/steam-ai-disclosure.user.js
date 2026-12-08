@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         Steam - Better Store
 // @namespace    https://github.com/ceeprus/userscript
-// @version      2.53.4
-// @description  Cleans up the Steam store: hide or dim games you own, wishlisted or ignored games, games not on sale, DLC and soundtracks, low-rated games, tags you pick, and games with an AI Generated Content Disclosure (badged on capsules and game pages). Hide any game by hand with the eye on its capsule.
+// @version      2.54.0
+// @description  Cleans up the Steam store: hide or dim games you own, games your family shares, wishlisted or ignored games, games not on sale, DLC and soundtracks, low-rated games, tags you pick, and games with an AI Generated Content Disclosure (badged on capsules and game pages). Hide any game by hand with the eye on its capsule.
 // @author       ceeprus
 // @homepage     https://github.com/ceeprus/userscript
 // @icon         https://raw.githubusercontent.com/ceeprus/userscript/main/assets/icon-steam.png
@@ -212,6 +212,11 @@
            game goes, the art goes too, or the page slides up under it; blurred, so is the art. */
         /* Store filters: hide is plain, dim fades the card until it is pointed at. */
         .sgai_fhide{display:none !important;}
+        /* Personal calendar: games keep their date, so a day that lost one shrinks to the games left. */
+        [data-featuretarget^="personal-calendar"] .carousel__inner-slide > :has(.sgai_fhide),
+        [data-sgai-own="hide"] [data-featuretarget^="personal-calendar"] .carousel__inner-slide > :has(.sgai_own),
+        [data-sgai-mode="hide"] [data-featuretarget^="personal-calendar"] .carousel__inner-slide > :has(.sgai_ai){height:auto !important;align-self:flex-start !important;}
+        .sgai_day_empty .carousel__inner-slide > *::after{content:"All hidden by your filters";display:block;padding:12px 8px 16px;color:#8f98a0;font-size:12px;text-align:center;}
         /* The hand list on Dim looks the same as a filter's dim. */
         .sgai_fdim,[data-sgai-own="show"] .sgai_own{opacity:.3;filter:grayscale(1);transition:opacity .15s,filter .15s;}
         .sgai_fdim:hover,.sgai_fdim:focus-within,[data-sgai-own="show"] .sgai_own:hover,[data-sgai-own="show"] .sgai_own:focus-within{opacity:1;filter:none;}
@@ -302,24 +307,23 @@
         @keyframes sgai_fade{from{opacity:0;}}
         .sgai_phead{display:flex;align-items:center;gap:10px;padding:14px 16px 10px;cursor:grab;touch-action:none;user-select:none;}
         .sgai_phead.sgai_grabbing{cursor:grabbing;}
-        .sgai_pfoot button:active,.sgai_px:active,.sgai_pdel:active,.sgai_seg label:active span{transform:scale(.97);}
+        .sgai_pfoot button:active,.sgai_px:active,.sgai_seg label:active span{transform:scale(.97);}
         @media (prefers-reduced-motion:reduce){.sgai_panel{animation-name:sgai_fade;}
-            .sgai_pfoot button:active,.sgai_px:active,.sgai_pdel:active,.sgai_seg label:active span{transform:none;}}
+            .sgai_pfoot button:active,.sgai_px:active,.sgai_seg label:active span{transform:none;}}
         .sgai_phead h2{margin:0;padding:0;font:normal 18px/1.2 "Motiva Sans",Arial,sans-serif;color:#fff;text-transform:none;letter-spacing:0;}
         .sgai_pcount{flex:1;color:#8f98a0;font-variant-numeric:tabular-nums;}
-        .sgai_px,.sgai_pdel{width:28px;height:28px;padding:0;border:0;border-radius:2px;background:transparent;color:#8f98a0;font-size:20px;line-height:1;cursor:pointer;}
-        .sgai_pdel{width:24px;height:24px;font-size:16px;flex:none;}
-        .sgai_px:hover,.sgai_pdel:hover{background:#2a475e;color:#fff;}
+        .sgai_px{width:28px;height:28px;padding:0;border:0;border-radius:2px;background:transparent;color:#8f98a0;font-size:20px;line-height:1;cursor:pointer;}
+        .sgai_px:hover{background:#2a475e;color:#fff;}
         .sgai_pbody{overflow:auto;padding:0 16px 8px;overscroll-behavior:contain;}
-        .sgai_pgroup{padding:8px 0;border-top:1px solid #2a3f52;}
+        .sgai_pgroup{padding:10px 0;border-top:1px solid #2a3f52;}
         .sgai_pgroup h3{margin:0 0 4px !important;padding:0 !important;font:700 11px/1.4 "Motiva Sans",Arial,sans-serif !important;color:#8f98a0 !important;text-transform:uppercase !important;letter-spacing:.5px !important;}
-        .sgai_prow{display:flex;align-items:center;gap:8px;min-height:32px;}
+        .sgai_prow{display:flex;align-items:center;gap:12px;min-height:32px;padding:2px 0;}
         .sgai_plabel{flex:1;min-width:0;}
         .sgai_pnum{width:44px;-moz-appearance:textfield;appearance:textfield;margin:0 4px;padding:2px 4px;background:#0e141b;color:#fff;border:1px solid #2a475e;border-radius:2px;font:inherit;}
         .sgai_seg{display:flex;flex:none;background:#0e141b;border-radius:2px;padding:2px;}
         .sgai_seg label{position:relative;cursor:pointer;}
         .sgai_seg input{position:absolute;opacity:0;inset:0;margin:0;cursor:pointer;}
-        .sgai_seg span{display:block;padding:4px 9px;border-radius:2px;color:#8f98a0;transition:background-color .12s,color .12s;}
+        .sgai_seg span{display:block;box-sizing:border-box;min-width:44px;padding:4px 6px;text-align:center;border-radius:2px;color:#8f98a0;transition:background-color .12s,color .12s;}
         .sgai_seg label:hover span{color:#fff;}
         .sgai_seg input:checked + span{background:#3d6c8d;color:#fff;}
         .sgai_seg input[value="hide"]:checked + span{background:#b83b3b;}   /* hide is red, like the hidden-list eye */
@@ -328,12 +332,51 @@
         .sgai_pnum::-webkit-inner-spin-button,.sgai_pnum::-webkit-outer-spin-button{-webkit-appearance:none;margin:0;}
         .sgai_seg input:focus-visible + span{outline:2px solid ${ACCENT};outline-offset:1px;}
         .sgai_ptag,.sgai_pnum{user-select:text;}
-        .sgai_ptag{box-sizing:border-box;width:100%;margin-top:6px;padding:6px 8px;background:#0e141b;color:#fff;border:1px solid #2a475e;border-radius:2px;font:inherit;}
+        .sgai_ptag{box-sizing:border-box;width:100%;margin-top:8px;padding:6px 8px;background:#0e141b;color:#fff;border:1px solid #2a475e;border-radius:2px;font:inherit;}
         .sgai_ptag:focus,.sgai_pnum:focus{outline:2px solid ${ACCENT};outline-offset:0;}
         .sgai_pfoot{display:flex;flex-wrap:wrap;gap:6px;padding:10px 16px 14px;border-top:1px solid #2a3f52;}
         .sgai_pfoot button{padding:6px 10px;border:0;border-radius:2px;cursor:pointer;font:13px "Motiva Sans",Arial,sans-serif;color:#fff;background:#3d4450;}
         .sgai_pfoot button:hover{background:#464d58;}
-        .sgai_px:focus-visible,.sgai_pdel:focus-visible,.sgai_pfoot button:focus-visible{outline:2px solid ${ACCENT};outline-offset:2px;}
+        .sgai_px:focus-visible,.sgai_pfoot button:focus-visible{outline:2px solid ${ACCENT};outline-offset:2px;}
+        .sgai_pref{display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;margin-left:4px;padding:0;border:0;border-radius:2px;
+            background:transparent;color:#8f98a0;cursor:pointer;vertical-align:middle;}
+        .sgai_pref:hover:not(:disabled){background:#2a475e;color:#fff;}
+        .sgai_pmeta{color:#8f98a0;}
+        @media (prefers-reduced-motion:no-preference){.sgai_busy .sgai_ico{animation:sgai_spin .8s linear infinite;}}
+        @keyframes sgai_spin{to{transform:rotate(360deg);}}
+        .sgai_pref:disabled{color:#8f98a0;cursor:default;}
+        .sgai_ico{width:14px;height:14px;flex:none;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;vertical-align:-2px;}
+        /* Group headers fold their group; the fold is remembered, and a folded group shows how many of its rules are on. */
+        .sgai_pfold{display:flex;align-items:center;gap:6px;width:100%;margin:0;padding:4px 0;border:0;background:transparent;cursor:pointer;
+            font:inherit;color:inherit;text-transform:inherit;letter-spacing:inherit;text-align:left;}
+        .sgai_pfold:hover{color:#fff;}
+        .sgai_pfold:focus-visible{outline:2px solid ${ACCENT};outline-offset:2px;}
+        .sgai_pfold::after{content:"";width:6px;height:6px;margin:0 4px 2px auto;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:rotate(45deg);}
+        .sgai_pfold[aria-expanded="false"]::after{transform:rotate(-45deg);margin-bottom:0;}
+        .sgai_pgroup h3[data-on]:not([data-on="0"]) .sgai_pfold[aria-expanded="false"] .sgai_ptitle::after{content:" · " attr(data-on) " on";color:${ACCENT};}
+        .sgai_pgroup.sgai_folded > :not(h3){display:none !important;}
+        .sgai_pacts{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:8px 0 2px;}
+        .sgai_pacts span{flex:1 1 100%;}
+        .sgai_pacts button,.sgai_pfoot button{display:inline-flex;align-items:center;gap:6px;}
+        .sgai_pacts button{height:28px;padding:0 10px;border:0;border-radius:2px;cursor:pointer;font:13px "Motiva Sans",Arial,sans-serif;color:#fff;background:#3d4450;}
+        .sgai_pacts button:hover:not(:disabled){background:#464d58;}
+        .sgai_pacts button:disabled{opacity:.5;cursor:default;}
+        .sgai_pacts button:active{transform:scale(.97);}
+        .sgai_pacts button:focus-visible{outline:2px solid ${ACCENT};outline-offset:2px;}
+        .sgai_pacts button.sgai_pdanger{background:#b83b3b;}
+        .sgai_pacts button.sgai_pdanger:hover{background:#c94a4a;}
+        @media (prefers-reduced-motion:reduce){.sgai_pacts button:active{transform:none;}}
+        .sgai_mfind{box-sizing:border-box;width:100%;margin:0 0 8px;padding:6px 8px;background:#0e141b;color:#fff;border:1px solid #2a475e;border-radius:2px;font:inherit;}
+        .sgai_mfind:focus{outline:2px solid ${ACCENT};outline-offset:0;}
+        .sgai_mlist{max-height:50vh;overflow:auto;margin:0;padding:0;list-style:none;overscroll-behavior:contain;}
+        .sgai_mlist li{display:flex;align-items:center;gap:8px;min-height:32px;padding:0 4px;border-radius:2px;}
+        .sgai_mlist li:hover{background:#22374a;}
+        .sgai_mlist a{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#c6d4df;text-decoration:none;}
+        .sgai_mlist a:hover{color:#fff;text-decoration:underline;}
+        .sgai_mlist li.sgai_mout a{color:#8f98a0;text-decoration:line-through;}
+        .sgai_dialog .sgai_mlist button{padding:4px 10px;font-size:13px;flex:none;}
+        .sgai_pref:focus-visible{outline:2px solid ${ACCENT};outline-offset:1px;}
+        .sgai_plabel{font-variant-numeric:tabular-nums;}
     `;
 
     // A CSP without 'unsafe-inline' blocks GM_addStyle's <style>; a constructed stylesheet still applies,
@@ -1651,8 +1694,11 @@ ${SIGNATURE}`;
         if (pages !== null) { M = pages; before = Math.min(i, Math.max(0, M - 1)); }
         else {
             for (const sl of slides) packRows(sl, gone);
+            // The personal calendar keeps a day whose games are all hidden, so no date is skipped.
+            const days = !!root.closest('[data-featuretarget^="personal-calendar"]');
             slides.forEach((s, k) => {
-                const g = isGone(s);
+                let g = isGone(s);
+                if (days) { if (s.classList.contains('sgai_day_empty') !== g) s.classList.toggle('sgai_day_empty', g); g = false; }
                 s.classList.toggle('sgai_slide_gone', g && !(gone && s.matches(gone)));
                 if (!g) { M++; if (k < i) before++; }
             });
@@ -1749,7 +1795,7 @@ ${SIGNATURE}`;
     // Columns (the front page's offers): a tall capsule alone in its column, or smaller ones stacked.
     // Tall ones keep their turn; the stacked ones close up among themselves, as their art fits no tall place.
     function colLayout(drawn) {
-        const listOf = s => s.querySelector('.carousel__inner-slide > [role="list"]');
+        const listOf = s => s.querySelector('.carousel__inner-slide [role="list"]');   // Steam added a wrapper between them (12-2026)
         if (!drawn.every(listOf)) return null;
         const cols = drawn.flatMap(s => [...listOf(s).children]);
         // Signed in, a column also holds Steam's "ON WISHLIST" flag beside its capsule: not a capsule.
@@ -1881,20 +1927,21 @@ ${SIGNATURE}`;
     const FILTER_KEY = 'sgai:filters';
     const FILTER_DEFS = [
         ['owned',      'Your games', 'In your library'],
-        ['wish',       'Your games', 'On your wishlist'],
+        ['family',     'Your games', 'Shared by your family'],
+        ['wish',      'Your games', 'On your wishlist'],
         ['ignored',    'Your games', 'Ignored'],
         ['followed',   'Your games', 'Followed'],
-        ['nodiscount', 'Price',      'Not on sale'],
-        ['free',       'Price',      'Free to play'],
-        ['notgame',    'Type',       'Not a game (DLC, soundtrack, software, video)'],
-        ['demo',       'Type',       'Demos'],
-        ['early',      'Type',       'Early Access'],
-        ['soon',       'Type',       'Not released yet'],
-        ['adult',      'Content',    'Adult sexual content'],
-        ['lowrev',     'Reviews',    'Rated under {minPct}% positive'],
-        ['fewrev',     'Reviews',    'Fewer than {minReviews} reviews'],
+        ['nodiscount', 'Price & type', 'Not on sale'],
+        ['free',       'Price & type', 'Free to play'],
+        ['notgame',    'Price & type', 'DLC, soundtracks, software'],
+        ['demo',       'Price & type', 'Demos'],
+        ['early',      'Price & type', 'Early Access'],
+        ['soon',       'Price & type', 'Not released yet'],
+        ['adult',      'Content & reviews', 'Adult sexual content'],
+        ['lowrev',     'Content & reviews', 'Rated under {minPct}% positive'],
+        ['fewrev',     'Content & reviews', 'Fewer than {minReviews} reviews'],
     ];
-    const USER_RULES = ['owned', 'wish', 'ignored', 'followed'];
+    const USER_RULES = ['owned', 'family', 'wish', 'ignored', 'followed'];
     const LEVELS = ['dim', 'hide'];
     const intIn = (v, lo, hi, d) => (Number.isInteger(v) && v >= lo && v <= hi ? v : d);
     function loadFilters() {
@@ -1914,6 +1961,7 @@ ${SIGNATURE}`;
     // What each rule needs: u = the signed-in user's sets, f = the game's item data (undefined while unknown).
     const RULES = {
         owned:      (id, f, u) => u.owned.has(id) || DOM_OWNED.has(id),
+        family:     (id, f, u) => u.family.has(id) && !u.owned.has(id),   // bought since the list was read
         wish:       (id, f, u) => u.wish.has(id),
         ignored:    (id, f, u) => u.ignored.has(id),
         followed:   (id, f, u) => u.followed.has(id),
@@ -1928,7 +1976,7 @@ ${SIGNATURE}`;
         lowrev:     (id, f) => !!f && !f.soon && f.n >= 10 && f.pct < FILTERS.minPct,
         fewrev:     (id, f) => !!f && !f.soon && f.n < FILTERS.minReviews,
     };
-    const USER = { owned: new Set(), wish: new Set(), ignored: new Set(), followed: new Set() };
+    const USER = { owned: new Set(), family: new Set(), wish: new Set(), ignored: new Set(), followed: new Set() };
     const DOM_OWNED = new Set(), DOM_TAGS = new Map();   // read off capsules, before userdata or item data arrive
     const META = new Map();                              // appid -> item data; null = asked, or no answer
 
@@ -1991,10 +2039,11 @@ ${SIGNATURE}`;
     }
 
     // Owned, wishlist, ignored and followed in one request (the one Steam's own pages make).
-    // Family sharing is not in it, and the store gives a page no token for Steam's family API.
+    // Family sharing is not in it: loadFamily reads that.
     let userAsked = false;
     async function loadUser() {
-        if (userAsked || !USER_RULES.some(k => FILTERS[k])) return;
+        loadFamily();
+        if (userAsked || !USER_RULES.some(k => k !== 'family' && FILTERS[k])) return;
         userAsked = true;
         const ids = a => new Set((Array.isArray(a) ? a : []).map(String).filter(validId));
         try {
@@ -2004,6 +2053,75 @@ ${SIGNATURE}`;
         } catch (e) { console.warn('[SteamGameAI] could not read your library', e); }
         refreshAll();
     }
+    // Family library: Steam's own family page asks the store's /um/ service, which takes the sign-in
+    // cookie, so no token is needed. Protobuf in and out. Kept 6 hours; the family page itself, or the
+    // panel's Refresh, reads it again. 'added' = games that were not there at the read before.
+    const FAMILY_KEY = 'sgai:family', FAMILY_TTL = 6 * 3600e3;
+    function pb64Read(b) {
+        let i = 0;
+        const out = [], v = () => { let r = 0n, s = 0n, x; do { x = b[i++]; r |= BigInt(x & 127) << s; s += 7n; } while (x & 128 && i < b.length); return r; };
+        while (i < b.length) {
+            const k = Number(v()), f = k >> 3, t = k & 7;
+            let val;
+            if (t === 0) val = v();
+            else if (t === 1) { val = 0n; for (let j = 7; j >= 0; j--) val = (val << 8n) | BigInt(b[i + j]); i += 8; }
+            else if (t === 2) { const n = Number(v()); val = b.subarray(i, i + n); i += n; }
+            else if (t === 5) { val = null; i += 4; }
+            else throw new Error('protobuf wire type ' + t);
+            if (i > b.length) throw new Error('protobuf cut short');
+            out.push([f, val]);
+        }
+        return out;
+    }
+    const pb64Varint = n => { n = BigInt(n); const o = []; do { let x = Number(n & 127n); n >>= 7n; if (n) x |= 128; o.push(x); } while (n); return o; };
+    const pb64Fixed = n => { n = BigInt(n); const o = []; for (let j = 0; j < 8; j++) { o.push(Number(n & 255n)); n >>= 8n; } return o; };
+    async function umCall(method, bytes) {
+        const r = await fetch(`/um/FamilyGroups/${method}/?input_protobuf_encoded=` + encodeURIComponent(btoa(String.fromCharCode(...bytes))),
+            { credentials: 'include', signal: AbortSignal.timeout?.(FETCH_TIMEOUT) });
+        if (!r.ok || r.headers.get('x-eresult') !== '1') throw new Error(`${method}: ${r.status} eresult ${r.headers.get('x-eresult')}`);
+        return pb64Read(new Uint8Array(await r.arrayBuffer()));
+    }
+    function mySteamId() {
+        try { const s = JSON.parse(document.getElementById('application_config')?.dataset.userinfo || '{}').steamid; return /^\d{17}$/.test(s) ? s : null; }
+        catch (e) { return null; }
+    }
+    // Games someone else in the family owns and shares with you: excluded and free ones left out.
+    async function readFamily(sid) {
+        const group = (await umCall('GetFamilyGroupForUser', [8, ...pb64Varint(sid), 16, 0])).find(([f]) => f === 1)?.[1];
+        if (!group) return [];                               // not in a family
+        const lang = [...new TextEncoder().encode('english')];
+        const res = await umCall('GetSharedLibraryApps', [9, ...pb64Fixed(group), 16, 1, 24, 1, 42, lang.length, ...lang]);
+        const ids = [];
+        for (const [f, app] of res) {
+            if (f !== 1 || !(app instanceof Uint8Array)) continue;
+            const a = pb64Read(app), id = String(a.find(([g]) => g === 1)?.[1] ?? '');
+            const mine = a.some(([g, v]) => g === 2 && String(v) === sid), excluded = a.some(([g]) => g === 10);
+            if (validId(id) && !mine && !excluded) ids.push(id);
+        }
+        return ids;
+    }
+    let familyRun = null;
+    function loadFamily(force) {
+        if (familyRun) return familyRun;
+        const sid = mySteamId();
+        if (!sid || (!force && !FILTERS.family && !/^\/account\/familymanagement/.test(location.pathname))) return Promise.resolve();
+        const c = GM_getValue(FAMILY_KEY, null);
+        const cached = c && typeof c === 'object' && c.sid === sid && Array.isArray(c.ids) ? c : null;
+        if (cached) USER.family = new Set(cached.ids.map(String).filter(validId));
+        if (cached && !force && Date.now() - c.at < FAMILY_TTL && !/^\/account\/familymanagement/.test(location.pathname)) { refreshAll(); return Promise.resolve(); }
+        familyRun = readFamily(sid).then(ids => {
+            const was = cached ? new Set(cached.ids) : null, added = was ? ids.filter(id => !was.has(id)).length : 0;
+            GM_setValue(FAMILY_KEY, { sid, at: Date.now(), ids, added });
+            USER.family = new Set(ids);
+        }, e => console.warn('[SteamGameAI] could not read the family library', e))
+            .finally(() => { familyRun = null; refreshAll(); });
+        return familyRun;
+    }
+    function familyInfo() {
+        const c = GM_getValue(FAMILY_KEY, null);
+        return c && typeof c === 'object' && Array.isArray(c.ids) ? { n: c.ids.length, added: +c.added || 0, at: +c.at || 0 } : null;
+    }
+
     // Re-mark the given games everywhere on the page; refreshAll after a rule or the user's data changed.
     function refreshIds(ids) {
         for (let i = ownMarks.length - 1; i >= 0; i--) if ((!ids || ids.has(ownMarks[i].id)) && !verdictOf(ownMarks[i].id, ownMarks[i].el)) dropOwn(ownMarks[i], i);
@@ -2197,7 +2315,7 @@ ${SIGNATURE}`;
         const back = make('div', 'sgai_dialog_back'), box = make('div', 'sgai_dialog');
         box.setAttribute('role', 'dialog');
         box.setAttribute('aria-modal', 'true');
-        box.setAttribute('aria-label', mode === 'export' ? 'Export hidden games' : 'Import hidden games');
+        box.setAttribute('aria-label', { export: 'Export hidden games', import: 'Import hidden games', manage: 'Hidden games' }[mode]);
         const opener = document.activeElement;
         const status = make('div', 'sgai_dialog_status');
         const row = make('div', 'sgai_dialog_row');
@@ -2205,7 +2323,9 @@ ${SIGNATURE}`;
         const close = () => {
             back.remove();
             removeEventListener('keydown', onKey, true);
-            if (opener && opener.isConnected && opener !== document.body) opener.focus();
+            panel?.redraw?.();                               // import and unhide change the panel's counts
+            const back2 = opener && opener.isConnected ? opener : panel?.querySelector(`[data-act="${mode}"]`);
+            if (back2 && back2 !== document.body) back2.focus();
         };
         const onKey = e => { if (e.key === 'Escape') { e.stopPropagation(); close(); } };
         back.addEventListener('click', e => { if (e.target === back) close(); });
@@ -2241,6 +2361,48 @@ ${SIGNATURE}`;
                     status.textContent = 'Saved as steam-hidden-games.json.';
                 });
             }
+        } else if (mode === 'manage') {
+            // One row per hidden game. Unhide is a toggle, so a slip is one click to put back.
+            const list = loadHidden(), ids = Object.keys(list);
+            box.append(make('h2', '', 'Hidden games'));
+            if (!ids.length) box.append(make('p', '', 'No games are hidden yet. Use the eye on a game to hide it.'));
+            else {
+                box.append(make('p', '', `${ids.length} game${ids.length === 1 ? '' : 's'}. A filter can still hide a game you unhide here.`));
+                const find = make('input', 'sgai_mfind'), ul = make('ul', 'sgai_mlist');
+                find.type = 'search';
+                find.placeholder = 'Find a game…';
+                find.setAttribute('aria-label', 'Find a hidden game');
+                const name = id => list[id] || `App ${id}`;
+                ids.sort((a, b) => name(a).localeCompare(name(b)));
+                for (const id of ids) {
+                    const li = make('li'), a = make('a', '', name(id)), b = make('button', '', 'Unhide');
+                    a.href = `/app/${id}/`;
+                    a.target = '_blank';
+                    a.rel = 'noopener';
+                    b.type = 'button';
+                    b.setAttribute('aria-label', `Unhide ${name(id)}`);
+                    b.addEventListener('click', () => {
+                        hidden = loadHidden();
+                        const out = id in hidden;
+                        if (out) delete hidden[id]; else hidden[id] = list[id];
+                        saveHidden();
+                        refreshIds(new Set([id]));
+                        li.classList.toggle('sgai_mout', out);
+                        b.textContent = out ? 'Hide again' : 'Unhide';
+                        b.setAttribute('aria-label', `${out ? 'Hide again' : 'Unhide'} ${name(id)}`);
+                        status.textContent = out ? `${name(id)} shows again.` : `${name(id)} is hidden again.`;
+                        panel?.redraw?.();
+                    });
+                    li.dataset.name = name(id).toLowerCase();
+                    li.append(a, b);
+                    ul.append(li);
+                }
+                find.addEventListener('input', () => {
+                    const q = find.value.trim().toLowerCase();
+                    for (const li of ul.children) li.hidden = !!q && !li.dataset.name.includes(q);
+                });
+                box.append(find, ul);
+            }
         } else {
             box.append(make('h2', '', 'Import hidden games'),
                 make('p', '', 'Paste a shared list, or choose the file someone sent you. The games are added to your list; nothing on it is removed.'));
@@ -2270,7 +2432,7 @@ ${SIGNATURE}`;
         box.append(status, row);
         back.append(box);
         document.body.append(back);
-        (mode === 'import' ? text : row.querySelector('button')).focus();
+        (mode === 'import' ? text : box.querySelector('.sgai_mfind') || row.querySelector('button')).focus();
     }
 
     // Tag names for the panel's picker: Steam's popular-tag list, read once a week.
@@ -2284,6 +2446,30 @@ ${SIGNATURE}`;
             if (list.length) GM_setValue('sgai:tagnames', { ts: Date.now(), list });
             return list;
         } catch (e) { return (c && c.list) || []; }
+    }
+
+    // Panel icons: 16px line drawings, one stroke weight, drawn for this panel.
+    const ICONS = {
+        'Hidden games': 'M2 8s2.2-4.5 6-4.5S14 8 14 8s-2.2 4.5-6 4.5S2 8 2 8zM6 8a2 2 0 1 0 4 0a2 2 0 1 0-4 0M3 13L13 3',
+        'Your games': 'M3 3v10M6 3v10M9.2 3.6l3.3 9.4',
+        'Price & type': 'M2.5 8.5V2.5h6l5 5-6 6zM5 5h.01',
+        'Content & reviews': 'M8 2l5 2v4c0 3-2.2 5.2-5 6-2.8-.8-5-3-5-6V4z',
+        Tags: 'M6 2.5L4.5 13.5M11.5 2.5L10 13.5M2.5 6h11M2 10h11',
+        manage: 'M5.5 4h8M5.5 8h8M5.5 12h8M2.5 4h.01M2.5 8h.01M2.5 12h.01',
+        export: 'M8 10V2.5M5 5.5l3-3 3 3M2.5 10v3.5h11V10',
+        import: 'M8 2.5V10M5 7l3 3 3-3M2.5 10v3.5h11V10',
+        clear: 'M2.5 4.5h11M6.5 4.5V2.5h3v2M4 4.5l.8 9h6.4l.8-9',
+        reset: 'M2.5 8a5.5 5.5 0 1 0 1.6-3.9M2.5 2v3h3',
+        refresh: 'M13.5 8a5.5 5.5 0 1 1-1.6-3.9M13.5 2v3h-3',
+    };
+    function icon(name) {
+        const ns = 'http://www.w3.org/2000/svg', s = document.createElementNS(ns, 'svg'), p = document.createElementNS(ns, 'path');
+        s.setAttribute('viewBox', '0 0 16 16');
+        s.setAttribute('class', 'sgai_ico');
+        s.setAttribute('aria-hidden', 'true');
+        p.setAttribute('d', ICONS[name] || '');
+        s.append(p);
+        return s;
     }
 
     // The filters panel: a side sheet, not a modal, so the page shows each change as it is made.
@@ -2313,7 +2499,38 @@ ${SIGNATURE}`;
             return row;
         };
         const OFF_DIM_HIDE = [['', 'Off'], ['dim', 'Dim'], ['hide', 'Hide']];
-        const group = title => { const g = make('div', 'sgai_pgroup'); g.append(make('h3', '', title)); body.append(g); return g; };
+        // A group's header folds it. Which groups are folded is kept across pages.
+        const FOLD_KEY = 'sgai:folded';
+        const folded = () => { const v = GM_getValue(FOLD_KEY, []); return new Set(Array.isArray(v) ? v.filter(t => typeof t === 'string') : []); };
+        const group = title => {
+            const g = make('div', 'sgai_pgroup'), h = make('h3'), b = make('button', 'sgai_pfold');
+            const shut = folded().has(title);
+            b.type = 'button';
+            b.setAttribute('aria-expanded', String(!shut));
+            b.append(icon(title), make('span', 'sgai_ptitle', title));
+            b.addEventListener('click', () => {
+                const f = folded(), open = f.has(title);
+                if (open) f.delete(title); else f.add(title);
+                GM_setValue(FOLD_KEY, [...f]);
+                b.setAttribute('aria-expanded', String(open));
+                g.classList.toggle('sgai_folded', !open);
+            });
+            g.classList.toggle('sgai_folded', shut);
+            h.append(b);
+            g.append(h);
+            body.append(g);
+            return g;
+        };
+        // How many rules in each group are doing something: shown beside a folded group's name.
+        const countOn = () => {
+            for (const g of body.querySelectorAll('.sgai_pgroup')) {
+                const t = g.querySelector('.sgai_ptitle');
+                const n = g.querySelectorAll('.sgai_seg input:checked:not([value=""],[value="skip"],[value="off"])').length;
+                g.firstChild.dataset.on = n;
+                t.dataset.on = n;
+            }
+        };
+        let cleared = null;                                  // the hand list before Clear, for Undo until the panel closes
         const head = make('div', 'sgai_phead'), body = make('div', 'sgai_pbody'), foot = make('div', 'sgai_pfoot');
         const count = make('span', 'sgai_pcount');
         const x = make('button', 'sgai_px', '×');
@@ -2325,12 +2542,12 @@ ${SIGNATURE}`;
             FILTERS = loadFilters();
             hidden = loadHidden();
             body.textContent = '';
-            const mine = group('Your list');
+            const mine = group('Hidden games');
             mine.append(choice(`Games you hid (${hiddenCount()})`, [['off', 'Off'], ['show', 'Dim'], ['hide', 'Hide']], OWN, v => setOwn(v)));
             mine.lastChild.querySelector('.sgai_seg').dataset.key = 'own';
-            const ai = group('AI disclosure');
-            ai.append(choice('AI-made content', [['skip', 'Off'], ['badge', 'Badge'], ['blur', 'Blur'], ['hide', 'Hide']], MODE, v => setMode(v)));
-            ai.lastChild.querySelector('.sgai_seg').dataset.key = 'mode';
+            mine.append(listActions());
+            const ai = choice('AI-made content', [['skip', 'Off'], ['badge', 'Badge'], ['blur', 'Blur'], ['hide', 'Hide']], MODE, v => setMode(v));
+            ai.querySelector('.sgai_seg').dataset.key = 'mode';
             const groups = {};
             for (const [k, g, text] of FILTER_DEFS) {
                 const label = make('span', 'sgai_plabel');
@@ -2348,12 +2565,16 @@ ${SIGNATURE}`;
                     });
                     label.append(n);
                 }
-                (groups[g] = groups[g] || group(g)).append(choice(label, OFF_DIM_HIDE, FILTERS[k] || '', v => { setFilter(k, v); showCount(); }));
+                const row = choice(label, OFF_DIM_HIDE, FILTERS[k] || '', v => { setFilter(k, v); showCount(); });
+                if (k === 'family') familyRow(label);
+                (groups[g] = groups[g] || group(g)).append(row);
             }
+            const cr = groups['Content & reviews'];
+            cr.insertBefore(ai, cr.children[1]);
             const tags = group('Tags');
             const add = make('input', 'sgai_ptag');
-            add.placeholder = 'Add a tag…';
-            add.setAttribute('aria-label', 'Add a tag to filter');
+            add.placeholder = 'Exclude a tag…';
+            add.setAttribute('aria-label', 'Exclude a tag');
             const list = make('datalist');
             list.id = 'sgai_taglist';
             add.setAttribute('list', list.id);
@@ -2371,36 +2592,98 @@ ${SIGNATURE}`;
                 add.addEventListener('change', take);
                 for (const [id, level] of Object.entries(FILTERS.tags)) {
                     const label = make('span', 'sgai_plabel', byId.get(id) || `Tag ${id}`);
-                    const row = choice(label, [['dim', 'Dim'], ['hide', 'Hide']], level, v => { setFilter('tag:' + id, v); showCount(); });
-                    const del = make('button', 'sgai_pdel', '×');
-                    del.type = 'button';
-                    del.setAttribute('aria-label', `Stop filtering ${label.textContent}`);
-                    del.addEventListener('click', () => { setFilter('tag:' + id, ''); draw(); });
-                    row.append(del);
+                    const row = choice(label, OFF_DIM_HIDE, level, v => { setFilter('tag:' + id, v); showCount(); });
                     tags.insertBefore(row, add);
                 }
+                countOn();
             });
             showCount();
         }
-        function showCount() {
-            const n = new Set([...document.querySelectorAll('.sgai_fhide, .sgai_fdim, .sgai_own')]).size;
-            count.textContent = n ? `${n} on this page` : '';
+        const act = (where, name, label, run, cls) => {
+            const b = make('button', cls || '');
+            b.type = 'button';
+            b.dataset.act = name;
+            b.append(icon(name), label);
+            b.addEventListener('click', run);
+            where.append(b);
+            return b;
+        };
+        // Manage, Export, Import, Clear for the hand list. Clear asks in place, then offers Undo.
+        function listActions() {
+            const row = make('div', 'sgai_pacts'), n = hiddenCount();
+            if (cleared) {
+                row.append(make('span', '', 'Hidden list cleared.'));
+                act(row, 'reset', 'Undo clear', () => {
+                    const back = { ...cleared, ...loadHidden() };   // keep anything hidden since
+                    cleared = null;
+                    setHidden(back);
+                    draw();
+                    body.querySelector('[data-act="clear"]')?.focus();
+                });
+                return row;
+            }
+            act(row, 'manage', 'Manage', () => shareDialog('manage'));
+            act(row, 'export', 'Export', () => shareDialog('export'));
+            act(row, 'import', 'Import', () => shareDialog('import'));
+            const clear = act(row, 'clear', 'Clear', () => {
+                const sure = make('div', 'sgai_pacts');
+                sure.append(make('span', '', `Show all ${n} hidden game${n === 1 ? '' : 's'} again and empty the list?`));
+                act(sure, 'clear', 'Clear list', () => {
+                    cleared = loadHidden();
+                    setHidden({});
+                    draw();
+                    body.querySelector('[data-act="reset"]')?.focus();
+                }, 'sgai_pdanger');
+                const no = make('button', '', 'Cancel');
+                no.type = 'button';
+                no.addEventListener('click', () => { sure.replaceWith(row); clear.focus(); });
+                sure.append(no);
+                row.replaceWith(sure);
+                no.focus();                                  // the safe choice takes focus
+            });
+            if (!n) clear.disabled = true;
+            return row;
         }
-        const button = (label, act) => { const b = make('button', '', label); b.type = 'button'; b.addEventListener('click', act); foot.append(b); return b; };
-        button('Export list', () => shareDialog('export'));
-        button('Import list', () => shareDialog('import'));
-        button('Show all I hid', () => { unhideAll(); draw(); });
-        button('Reset filters', () => {
+        // Family row: how many games, how many came in at the last read, and a Refresh.
+        function familyRow(label) {
+            const info = familyInfo();
+            if (info) {
+                const old = Date.now() - info.at > FAMILY_TTL ? ', not read lately' : '';
+                label.append(make('span', 'sgai_pmeta', ` ${info.n}${info.added ? ` · ${info.added} new` : ''}${old}`));
+                label.title = `Read ${new Date(info.at).toLocaleString()}`;
+            }
+            const re = make('button', 'sgai_pref');
+            re.type = 'button';
+            re.title = 'Read the family library again';
+            re.setAttribute('aria-label', re.title);
+            re.append(icon('refresh'));
+            re.addEventListener('click', () => {
+                re.disabled = true; re.classList.add('sgai_busy'); re.setAttribute('aria-busy', 'true');
+                loadFamily(true).then(() => { if (panel === box) { draw(); body.querySelector('.sgai_pref')?.focus(); } });
+            });
+            if (!mySteamId()) { re.disabled = true; re.title = 'Sign in to Steam first'; }
+            label.append(re);                                // in the label: the level column stays aligned
+        }
+        function showCount() {
+            const n =new Set([...document.querySelectorAll('.sgai_fhide, .sgai_fdim, .sgai_own')]).size;
+            count.textContent = n ? `${n} on this page` : '';
+            countOn();
+        }
+        // The footer is about the filters only; the hand list has its own buttons in its group.
+        act(foot, 'reset', 'Reset filters', () => {
             const was = JSON.stringify(loadFilters());
             FILTERS = { tags: {}, minPct: 70, minReviews: 50 };
             saveFilters(); refreshAll(); draw();
             // Undo for one reset, until the panel closes.
             foot.querySelector('.sgai_pundo')?.remove();
-            const undo = button('Undo reset', () => {
+            const undo = act(foot, 'reset', 'Undo reset', () => {
                 FILTERS = JSON.parse(was); saveFilters(); loadUser(); refreshAll(); undo.remove(); draw();
+                foot.querySelector('button')?.focus();
             });
             undo.classList.add('sgai_pundo');
+            undo.focus();
         });
+        body.addEventListener('change', countOn);
         const onKey = e => { if (e.key === 'Escape' && !document.querySelector('.sgai_dialog_back')) { e.stopPropagation(); box.close(); } };
         // Animated from the × and the eye, instant on Escape. Fade only under reduced motion.
         box.close = animate => {
@@ -2440,6 +2723,7 @@ ${SIGNATURE}`;
         addEventListener('keydown', onKey, true);
         box.append(head, body, foot);
         box.showCount = showCount;
+        box.redraw = draw;
         draw();
         document.body.append(box);
         panel = box;
@@ -2457,12 +2741,9 @@ ${SIGNATURE}`;
         panel.showCount();
     }
 
-    function unhideAll() {
-        hidden = loadHidden();                               // the count as it stands, other tabs included
-        const n = hiddenCount();
-        if (!n) { alert('No games are hidden.'); return; }
-        if (!confirm(`Show all ${n} hidden game${n === 1 ? '' : 's'} again?`)) return;
-        hidden = {};
+    // Empty the hand list, or put a saved copy back (the panel's Undo).
+    function setHidden(list) {
+        hidden = list;
         saveHidden();
         refreshAll();                                        // filters may still hold some of them
         syncHoverButton();
