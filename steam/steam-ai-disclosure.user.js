@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Steam - Better Store
 // @namespace    https://github.com/ceeprus/userscript
-// @version      2.55.0
+// @version      2.55.1
 // @description  Cleans up the Steam store: hide or dim games you own, games your family shares, wishlisted or ignored games, games not on sale, DLC and soundtracks, low-rated games, tags you pick, and games with an AI Generated Content Disclosure (badged on capsules and game pages). Hide any game by hand with the eye on its capsule.
 // @author       ceeprus
 // @homepage     https://github.com/ceeprus/userscript
@@ -310,8 +310,7 @@
         .sgai_pfoot button:active,.sgai_px:active,.sgai_seg label:active span{transform:scale(.97);}
         @media (prefers-reduced-motion:reduce){.sgai_panel{animation-name:sgai_fade;}
             .sgai_pfoot button:active,.sgai_px:active,.sgai_seg label:active span{transform:none;}}
-        .sgai_phead h2{margin:0;padding:0;font:normal 18px/1.2 "Motiva Sans",Arial,sans-serif;color:#fff;text-transform:none;letter-spacing:0;}
-        .sgai_pcount{flex:1;color:#8f98a0;font-variant-numeric:tabular-nums;}
+        .sgai_phead h2{flex:1;margin:0;padding:0;font:normal 18px/1.2 "Motiva Sans",Arial,sans-serif;color:#fff;text-transform:none;letter-spacing:0;}
         .sgai_px{width:28px;height:28px;padding:0;border:0;border-radius:2px;background:transparent;color:#8f98a0;font-size:20px;line-height:1;cursor:pointer;}
         .sgai_px:hover{background:#2a475e;color:#fff;}
         .sgai_pbody{overflow:auto;padding:0 16px 8px;overscroll-behavior:contain;}
@@ -2532,11 +2531,10 @@ ${SIGNATURE}`;
         };
         let cleared = null;                                  // the hand list before Clear, for Undo until the panel closes
         const head = make('div', 'sgai_phead'), body = make('div', 'sgai_pbody'), foot = make('div', 'sgai_pfoot');
-        const count = make('span', 'sgai_pcount');
         const x = make('button', 'sgai_px', '×');
         x.type = 'button';
         x.setAttribute('aria-label', 'Close');
-        head.append(make('h2', '', 'Store filters'), count, x);
+        head.append(make('h2', '', 'Store filters'), x);
 
         function draw() {
             FILTERS = loadFilters();
@@ -2668,13 +2666,10 @@ ${SIGNATURE}`;
             if (!mySteamId()) { re.disabled = true; re.title = 'Sign in to Steam first'; re.setAttribute('aria-label', re.title); }
             label.append(re);                                // in the label: the level column stays aligned
         }
-        // Games taken off or dimmed on this page, AI-made ones included when hidden or blurred.
+        // Each row counts the games it took off or dimmed on this page.
         function showCount() {
             const ai = MODE === 'hide' || MODE === 'blur' ? document.querySelectorAll('.sgai_ai').length : 0;
-            const off = ai ? ', .sgai_ai' : '';
-            const n = new Set([...document.querySelectorAll('.sgai_fhide, .sgai_fdim, .sgai_own' + off)]).size;
             const set = (el, t) => { if (el && el.textContent !== t) el.textContent = t; };   // the 1 s tick must not churn the DOM
-            set(count, n ? `${n} on this page` : '');
             set(body.querySelector('.sgai_seg[data-key="mode"]')?.parentElement.querySelector('.sgai_plabel'), 'AI-made content' + (ai ? ` (${ai})` : ''));
             // Each rule's own share of the marks: a game caught by two rules counts in both.
             const per = {}, add = k => { per[k] = (per[k] || 0) + 1; };
