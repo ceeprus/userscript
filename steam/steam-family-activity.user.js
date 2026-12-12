@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Steam - Family Activity
 // @namespace    https://github.com/ceeprus/userscript
-// @version      1.1.1
+// @version      1.1.2
 // @description  Family mode for the Steam friend activity feed: show only your Steam Family and the friends you pick, or one person at a time, and hide the event types you don't want (wishlists, screenshots, new friends...). Older days load on their own until there is something to see. Family members are read from Steam once a day.
 // @author       ceeprus
 // @license      MIT
@@ -164,12 +164,16 @@
 
     // ---- Filter pass
     let hiddenCount = 0, typeCounts = {};
+    const meta = new WeakMap();                              // entry -> { actor, type }
     function apply() {
         const people = new Set([...familyIds(), ...Object.keys(state.picked)]);
         if (me) people.add(toAccount(me));
         hiddenCount = 0; typeCounts = {};
         for (const u of units()) {
-            const actor = actorOf(u), type = typeOf(u);
+            // Entries never change once loaded: worked out once, so each new day costs only its own entries.
+            let m = meta.get(u);
+            if (!m) { m = { actor: actorOf(u), type: typeOf(u) }; if (m.actor) meta.set(u, m); }   // not yet filled in: ask again next pass
+            const { actor, type } = m;
             const byPerson = focus ? actor === focus : !state.on || (actor && people.has(actor));
             if (byPerson) typeCounts[type] = (typeCounts[type] || 0) + 1;
             const hide = !byPerson || !!state.hide[type];
@@ -211,12 +215,15 @@
             apply();
         }, 6000);
     }
+    let applyFrame = 0, scrollFrame = 0;                     // one pass per frame, however many batches or scroll events
     new MutationObserver(muts => {
         if (!muts.some(m => [...m.addedNodes].some(n => n.nodeType === 1 && (n.matches('.blotter_day, .blotter_block') || n.querySelector?.('.blotter_block'))))) return;
         clearTimeout(waiting); waiting = null;
-        requestAnimationFrame(apply);
+        if (!applyFrame) applyFrame = requestAnimationFrame(() => { applyFrame = 0; apply(); });
     }).observe(feed, { childList: true, subtree: true });
-    window.addEventListener('scroll', e => { if (e.isTrusted && !waiting) loadMoreIfShort(); }, { passive: true });
+    window.addEventListener('scroll', e => {
+        if (e.isTrusted && !waiting && !scrollFrame) scrollFrame = requestAnimationFrame(() => { scrollFrame = 0; if (!waiting) loadMoreIfShort(); });
+    }, { passive: true });
 
     // ---- Look: Steam's own colours, one accent (#66c0f4) for what is on.
     const css = document.createElement('style');
@@ -327,10 +334,15 @@
         }
         count.textContent = hiddenCount ? `${hiddenCount} hidden` : '';
     }
+    let footKey = '';
     function drawFoot(mode) {
+        const vis = hiddenCount ? visibleCount() : 0;
+        // Redrawn only when it would read differently: on every scroll it rebuilt the button under the user's focus.
+        const key = [hiddenCount > 0, mode, endReached, emptyLoads >= MAX_EMPTY_LOADS, vis > 0].join();
+        if (key === footKey) return;
+        footKey = key;
         foot.textContent = '';
         if (!hiddenCount) return;
-        const vis = visibleCount();
         if (mode === 'loading') { foot.textContent = vis ? 'Loading older days...' : 'Looking through older days...'; return; }
         if (endReached) { foot.textContent = vis ? 'That is all the activity Steam keeps.' : 'Nothing from your list in all the activity Steam keeps.'; return; }
         if (emptyLoads >= MAX_EMPTY_LOADS) {
