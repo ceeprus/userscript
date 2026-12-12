@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Backloggd - Translate Reviews
 // @namespace    https://github.com/ceeprus
-// @version      1.10
+// @version      1.11
 // @description  Adds a translate button next to the date of non-English reviews on Backloggd
 // @icon         https://raw.githubusercontent.com/ceeprus/userscript/main/assets/icon-backloggd.png
 // @author       ceeprus
@@ -253,6 +253,10 @@
                     return;
                 }
 
+                // The box sits outside .card-text, so it borrows the review's text style. Read now, not on
+                // page load, where it was the first style pass of the whole page (~12 ms).
+                const textStyle = getComputedStyle(textEl);
+                STYLE_PROPS.forEach((prop) => { box.style[prop] = textStyle[prop]; });
                 const label = document.createElement('div');
                 label.className = 'from';
                 label.textContent = 'Translated from ' + (from ? languageName(from) : 'unknown language');
@@ -277,6 +281,15 @@
 
     const checked = new WeakSet();
 
+    // innerText would lay out the whole page (~25 ms on first load) just to guess a language: text nodes
+    // joined with spaces need no layout, and the space keeps words apart across <br> and paragraphs.
+    function plainText(el) {
+        const parts = [];
+        const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+        for (let n = walk.nextNode(); n; n = walk.nextNode()) parts.push(n.data);
+        return parts.join(' ').replace(/\s+/g, ' ').trim();
+    }
+
     const STYLE_PROPS = ['color', 'fontFamily', 'fontSize', 'fontWeight', 'lineHeight'];
 
     function addTranslateButtons() {
@@ -289,23 +302,20 @@
             if (!textEl || !date) return;
             checked.add(card);
 
-            const original = textEl.innerText.trim();
+            const original = plainText(textEl);
             const english = looksEnglish(original);
             if (DEBUG) console.log('[Backloggd Translate]', english ? 'English' : 'not English', '|', original.slice(0, 80));
-            // The box sits outside .card-text, so it has to borrow the review's text style.
-            const textStyle = english ? null : getComputedStyle(textEl);
-            found.push({ card, textEl, date, style: textStyle && STYLE_PROPS.map((prop) => textStyle[prop]) });
+            found.push({ card, textEl, date, english });
         });
 
-        for (const { card, textEl, date, style } of found) {
+        for (const { card, textEl, date, english } of found) {
             // Turbo restores visited pages from cloned snapshots: our old buttons come back without their listeners.
             card.querySelectorAll('.translate-review-btn, .translate-review-box').forEach((el) => el.remove());
-            if (!style) continue;
+            if (english) continue;
 
             const box = document.createElement('div');
             box.className = 'translate-review-box';
             box.hidden = true;
-            STYLE_PROPS.forEach((prop, i) => { box.style[prop] = style[i]; });
             textEl.insertAdjacentElement('afterend', box);
 
             // Prepending to the date's <p> keeps "Reviewed on <date>" in one piece on single-review pages.
