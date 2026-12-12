@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Steam - Family Activity
 // @namespace    https://github.com/ceeprus/userscript
-// @version      1.1.0
+// @version      1.1.1
 // @description  Family mode for the Steam friend activity feed: show only your Steam Family and the friends you pick, or one person at a time, and hide the event types you don't want (wishlists, screenshots, new friends...). Older days load on their own until there is something to see. Family members are read from Steam once a day.
 // @author       ceeprus
 // @license      MIT
@@ -153,7 +153,7 @@
     }
     // Account id of the person the entry is about: the first miniprofile link, else a steamid64 in an element id.
     function actorOf(u) {
-        const a = u.querySelector('.blotter_author_block [data-miniprofile], span > [data-miniprofile], [data-miniprofile]');
+        const a = u.querySelector('[data-miniprofile]');
         if (a) return a.dataset.miniprofile;
         for (const el of [u, ...u.querySelectorAll('[id]')]) {
             const m = el.id.match(/7656119\d{10}/);
@@ -264,8 +264,8 @@
         .sfa_chip[aria-pressed="true"] { border-color: #66c0f4; background: rgba(102,192,244,.12); color: #fff; }
         .sfa_chip b { font-weight: normal; color: #8f98a0; font-variant-numeric: tabular-nums; }
         .sfa_row { display: flex; align-items: center; gap: 8px; min-height: 32px; }
-        .sfa_row .sfa_face { width: 24px; height: 24px; line-height: 24px; cursor: default; }
-        .sfa_row span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .sfa_row .sfa_face { flex: none; width: 24px; height: 24px; line-height: 24px; cursor: default; }
+        .sfa_row span:not(.sfa_face) { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
         .sfa_note { color: #8f98a0; font-size: 12px; margin: 4px 0; }
         .sfa_add { display: flex; gap: 6px; margin-top: 8px; }
         .sfa_add input { flex: 1; min-width: 0; background: #0e141b; border: 1px solid #3d4450; color: #c6d4df; padding: 6px 8px; border-radius: 2px; font: inherit; }
