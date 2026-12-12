@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Hide My Info
 // @namespace    ceeprus
-// @version      3.3.4
+// @version      3.3.5
 // @description  Masks the emails, names and addresses you list on every site (page text, tab title, tooltips, form fields, editors) and images you pick
 // @author       ceeprus
 // @icon         https://raw.githubusercontent.com/ceeprus/userscript/main/assets/ceeprus.png
@@ -305,8 +305,10 @@
 
   function maskAttrs(el) {
     if (!el.hasAttributes()) return;
-    for (const a of el.attributes) {
-      if (!ATTRS.has(a.name) || !hits(a.value)) continue;
+    // Names first: walking el.attributes builds an Attr object for every attribute of every element (3x slower).
+    for (const name of el.getAttributeNames()) {
+      if (!ATTRS.has(name) || !hits(el.getAttribute(name))) continue;
+      const a = el.getAttributeNode(name);
       const found = termsIn(a.value);
       const next = mask(a.value);
       if (next !== a.value) a.value = next;
@@ -587,13 +589,25 @@
     }
   }
 
+  let pageChanged = false; // something removed or rewritten since the last cleanup
   const observer = new MutationObserver((records) => {
+    if (!pageChanged) for (const r of records) if (r.type !== "childList" || r.removedNodes.length) { pageChanged = true; break; }
     if (!M) return;
     // Pages like YouTube set the same attributes many times per batch, often to the value they already had:
     // each element is checked once, and only for a value that changed.
     const attrsDone = new Set();
+    // While a page loads, one batch adds a node and then its children one by one: scanning the node already
+    // covers them, so a node under another one added in this batch is skipped (each was scanned ~6 times).
+    const added = new Set();
+    for (const r of records) if (r.type === "childList") for (const n of r.addedNodes) added.add(n);
+    const covered = (n) => {
+      for (let p = n.parentNode; p; p = p.parentNode) if (added.has(p)) return true;
+      return false;
+    };
     for (const r of records) {
-      if (r.type === "childList") for (const n of r.addedNodes) scan(n);
+      if (r.type === "childList") for (const n of r.addedNodes) {
+        if (!covered(n)) scan(n);
+      }
       else if (r.type === "characterData") maskText(r.target);
       else if (!attrsDone.has(r.target) && r.oldValue !== r.target.getAttribute(r.attributeName)) {
         attrsDone.add(r.target);
@@ -754,9 +768,11 @@
   });
 
   setInterval(() => {
-    // Also in hidden tabs and while paused, or removed parts of a long-open page stay in memory.
+    // Also in hidden tabs and while paused, or removed parts of a long-open page stay in memory. Only after the page
+    // removed or rewrote something: a page full of hits holds thousands of these.
     checkPendingHosts();
-    for (const [node, [, written]] of maskedCount) if (!stillMasked(node, written)) maskedCount.delete(node);
+    if (pageChanged) for (const [node, [, written]] of maskedCount) if (!stillMasked(node, written)) maskedCount.delete(node);
+    pageChanged = false;
     // A frame document that was reloaded or removed, or a shadow root whose element left the page. If the element
     // comes back, visit() watches its root again.
     for (const root of roots) if (root.nodeType === 9 ? !root.defaultView : !root.host.isConnected) roots.delete(root);
