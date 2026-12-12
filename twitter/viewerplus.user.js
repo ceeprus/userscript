@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Twitter - Viewer +
 // @namespace    https://github.com/ceeprus
-// @version      1.56
+// @version      1.57
 // @description  Adds a panel to X profiles that hides pinned posts, replies, quotes, retweets, plain posts, media posts or text-only posts, each with a live count. Hides promoted posts and the "Discover more" posts under a thread. Also has toggles for compact media, hiding post text, media or the engagement bar, a "show only checked" mode, fast retweets, hiding "Post Video" from the video menu, and the browser's own right-click menu on photos. Matches your X theme and accent colour.
 // @author       ceeprus
 // @icon         https://raw.githubusercontent.com/ceeprus/userscript/main/assets/icon-x.png
@@ -707,8 +707,12 @@
     return m ? { author: m[1].toLowerCase(), id: m[2] } : { author: null, id: null };
   }
 
+  // Notification rows ("liked your post") look like text-only posts: filters leave that page alone.
+  const onNotifications = () => /^\/notifications(\/|$)/.test(location.pathname);
+
   // Classify a cell (may be a multi-tweet conversation) returns { id, cats }, or null.
   function classify(cell) {
+    if (onNotifications()) return null;
     const articles = Array.from(cell.querySelectorAll(TWEET_SEL));
     if (!articles.length) return null;
 
@@ -1018,6 +1022,8 @@
   const unwrap = r => (r && r.tweet) || r; // TweetWithVisibilityResults wraps the tweet
   // The post inside a timeline entry or module item: itemContent (x.com/i/api), or content (api.x.com relay feed).
   const itemOf = c => c && (c.itemContent || (c.content && c.content.tweet_results ? c.content : null));
+  // Ad flag on the post or on its entry wrapper; the relay feed spells it in snake_case.
+  const isPromoted = (...os) => os.some(o => o && (o.promotedMetadata || o.promoted_metadata));
   function feedTweet(itemContent) {
     const r = unwrap(itemContent && itemContent.tweet_results && itemContent.tweet_results.result);
     return r && r.legacy ? r : null;
@@ -1070,18 +1076,18 @@
     let changed = false, lastDropped = null;
     for (const e of entries) {
       const c = e.content || {};
-      const promoted = /^promoted-/.test(e.entryId || '');
+      const promoted = /^promoted-/.test(e.entryId || e.entry_id || ''); // relay feed: entry_id
       const ic = itemOf(c);
       if (ic) {
         const t = feedTweet(ic);
-        if (t && dropPost(t, promoted || !!ic.promotedMetadata, false, anyOn)) {
+        if (t && dropPost(t, promoted || isPromoted(ic, c), false, anyOn)) {
           keep.delete(e); lastDropped = e; changed = true;
         }
       } else if (Array.isArray(c.items)) { // a conversation: a reply and the posts it answers
         const ts = c.items.map(it => feedTweet(itemOf(it.item)));
         if (!ts.some(Boolean)) continue;
         const thread = isOn('replies') && ts.some(t => t && dataInfo(t).cats.replies);
-        const items = c.items.filter((it, i) => !(ts[i] && dropPost(ts[i], !!itemOf(it.item).promotedMetadata, thread, anyOn)));
+        const items = c.items.filter((it, i) => !(ts[i] && dropPost(ts[i], isPromoted(itemOf(it.item), it.item), thread, anyOn)));
         if (!items.length) { keep.delete(e); lastDropped = e; changed = true; }
         else if (items.length !== c.items.length) { c.items = items; changed = true; }
       }
@@ -1327,7 +1333,7 @@
   let filtering = false;
   let lastLoadAhead = 0;
   function loadAhead() {
-    if (!filtering || !state.loadAhead || Date.now() - lastLoadAhead < 500) return;
+    if (!filtering || !state.loadAhead || onNotifications() || Date.now() - lastLoadAhead < 500) return;
     if (document.documentElement.scrollHeight - scrollY - innerHeight > innerHeight * 8) return;
     const row = document.querySelector('main li[data-index]');
     if (!row) return; // old app
