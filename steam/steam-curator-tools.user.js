@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Steam - Curator Tools
 // @namespace    https://github.com/ceeprus
-// @version      3.0.14
+// @version      3.0.15
 // @description  Tools for Steam Curator admin pages: import review links and text from Backloggd, review several products at once through a paced post queue, a character ring on the review text, icons on review types, game images in Manage Reviews, a Pending games count, hideable sidebar items and a compact Curator Connect box.
 // @author       ceeprus
 // @icon         https://raw.githubusercontent.com/ceeprus/userscript/main/assets/icon-steam.png
@@ -1492,7 +1492,7 @@
 
     const countPending = (root) => root.querySelectorAll('#subpage_container .app_ctn').length;
 
-    let pendingInFlight = false;
+    let pendingInFlight = false, pendingSaved = { n: -1, t: 0 };
     function updatePendingBadge(force) {
         const link = document.querySelector('.admin_nav a[href*="/admin/pending"]');
         const base = adminBase();
@@ -1513,7 +1513,9 @@
 
         if (adminPage() === 'pending' && document.querySelector('.pending_games')) {
             const n = countPending(document);
-            GM_setValue(PENDING_KEY, { n, t: Date.now() });
+            // This runs on every mutation frame: store (and wake other tabs' listeners) only on a change, else at most once a
+            // minute while the page keeps changing. An idle tab lets it age, and other admin pages then refetch it.
+            if (n !== pendingSaved.n || Date.now() - pendingSaved.t > 60000) GM_setValue(PENDING_KEY, (pendingSaved = { n, t: Date.now() }));
             show(n);
             return;
         }
