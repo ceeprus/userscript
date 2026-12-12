@@ -1,10 +1,10 @@
 // ==UserScript==
 // @name         Google - Dark Sorry Page
 // @namespace    ceeprus
-// @version      1.0.1
+// @version      1.0.2
 // @description  Black background for Google's "unusual traffic" reCAPTCHA page
 // @author       ceeprus
-// @icon         https://raw.githubusercontent.com/ceeprus/userscript/main/assets/ceeprus.png
+// @icon         https://raw.githubusercontent.com/ceeprus/userscript/main/assets/icon-google.png
 // @homepage     https://github.com/ceeprus/userscript
 // @updateURL    https://raw.githubusercontent.com/ceeprus/userscript/main/google/google-dark-sorry.user.js
 // @downloadURL  https://raw.githubusercontent.com/ceeprus/userscript/main/google/google-dark-sorry.user.js
