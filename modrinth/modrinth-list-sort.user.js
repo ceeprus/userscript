@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Modrinth - Better Discover
 // @namespace    https://github.com/ceeprus
-// @version      1.21.5
+// @version      1.21.6
 // @description  Better sorting for Modrinth plus a custom-modlist excluder: sort any project list by downloads, dates, name or downloads/day, hide single projects or your whole installed modlist, and auto-load the next page of results
 // @icon         https://raw.githubusercontent.com/ceeprus/userscript/main/assets/icon-modrinth.png
 // @author       ceeprus
@@ -574,10 +574,16 @@
   }
 
   function slugOf(a) {
+    var h = a.getAttribute('href') || '', m;
+    // A plain same-site path (nearly every link) needs no URL parse; anything odd still gets one.
+    if (h.charAt(0) === '/' && h.charAt(1) !== '/' && h.indexOf('/.') < 0 && !/[^\w\/?#=&+.-]/.test(h)) {
+      m = h.split(/[?#]/)[0].match(PATH_RE);
+      return m ? { type: m[1], slug: m[2] } : null;
+    }
     var u;
-    try { u = new URL(a.getAttribute('href'), location.origin); } catch (e) { return null; }
+    try { u = new URL(h, location.origin); } catch (e) { return null; }
     if (u.host !== location.host) return null;
-    var m = u.pathname.match(PATH_RE);
+    m = u.pathname.match(PATH_RE);
     return m ? { type: m[1], slug: m[2] } : null;
   }
 
@@ -2126,7 +2132,8 @@
       .then(function (html) {
         if (location.href !== fromUrl || !state.list) return;
 
-        var doc = new DOMParser().parseFromString(html, 'text/html');
+        // Half the page is inline CSS and Nuxt's payload, which neither the cards nor the pager need: about 2x faster parse.
+        var doc = new DOMParser().parseFromString(html.replace(/<(script|style)\b[^>]*>[\s\S]*?<\/\1>/gi, ''), 'text/html');
         var found = findList(doc);
         // one unreadable response is not the end of the results
         if (!found) { sc.fails++; if (sc.fails >= 3) sc.done = true; return; }
