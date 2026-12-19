@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Twitter - Viewer +
 // @namespace    https://github.com/ceeprus
-// @version      1.57
+// @version      1.61
 // @description  Adds a panel to X profiles that hides pinned posts, replies, quotes, retweets, plain posts, media posts or text-only posts, each with a live count. Hides promoted posts and the "Discover more" posts under a thread. Also has toggles for compact media, hiding post text, media or the engagement bar, a "show only checked" mode, fast retweets, hiding "Post Video" from the video menu, and the browser's own right-click menu on photos. Matches your X theme and accent colour.
 // @author       ceeprus
 // @icon         https://raw.githubusercontent.com/ceeprus/userscript/main/assets/icon-x.png
@@ -113,6 +113,14 @@
   state.feedFilter = false; // drops hidden posts from X's feed data instead of shrinking their rows
   state.loadAhead = true; // asks X for the next page early while filtering, so scrolling never stalls
 
+  // Each kind of page keeps its own filter set (the Filters rows plus "Show only checked"). Ads, "Discover more",
+  // Display and Tools are shared. state always holds the current page's set; syncScope swaps it on navigation.
+  const SCOPES = { home: 'Home', profile: 'Profiles', notifications: 'Notifications', other: 'Other pages' };
+  const SCOPE_KEYS = FILTERS.map(f => f.key).concat('invert');
+  const scopes = {};
+  Object.keys(SCOPES).forEach(sc => { scopes[sc] = {}; SCOPE_KEYS.forEach(k => { scopes[sc][k] = false; }); });
+  let activeScope = null;
+
   // Hidden-row rules kept: each is a :has() rule the browser checks on every row, so far fewer than ids.
   // Past the cap the oldest rows drop their rule and size back up if they remount.
   const ROW_CAP = 600;
@@ -148,6 +156,11 @@
     if (saved.toggles) Object.keys(state).forEach(k => {
       if (typeof saved.toggles[k] === 'boolean') state[k] = saved.toggles[k];
     });
+    // 1.58 and older kept one set for every page and never filtered notifications: copy it, notifications start off.
+    Object.keys(scopes).forEach(sc => SCOPE_KEYS.forEach(k => {
+      const v = saved.scopes ? saved.scopes[sc] && saved.scopes[sc][k] : sc !== 'notifications' && state[k];
+      if (typeof v === 'boolean') scopes[sc][k] = v;
+    }));
     if (typeof saved.collapsed === 'boolean') collapsed = saved.collapsed;
     if (saved.groups && typeof saved.groups === 'object') Object.keys(groupCollapsed).forEach(k => {
       if (typeof saved.groups[k] === 'boolean') groupCollapsed[k] = saved.groups[k];
@@ -160,9 +173,10 @@
   function saveState() {
     try {
       if (typeof GM_setValue !== 'function') return;
+      if (activeScope) SCOPE_KEYS.forEach(k => { scopes[activeScope][k] = state[k]; });
       const toggles = {};
       Object.keys(state).forEach(k => { toggles[k] = state[k]; });
-      GM_setValue(STORE_KEY, { toggles, collapsed, groups: groupCollapsed, sidebar: sidebarHidden });
+      GM_setValue(STORE_KEY, { toggles, scopes, collapsed, groups: groupCollapsed, sidebar: sidebarHidden });
     } catch (e) {}
   }
 
@@ -310,6 +324,7 @@
     const box = document.createElement('div');
     box.id = BOX_ID;
     box.dataset.theme = themeKey();
+    box.dataset.scope = activeScope;
     if (headingTextEl) box.dataset.ink = getComputedStyle(headingTextEl).color;
     Object.assign(box.style, {
       backgroundColor: ref.backgroundColor,
@@ -344,7 +359,7 @@
         hint: 'While a filter is on, asks X for more posts 8 screens before the end, so scrolling never waits on a load.' },
     ];
 
-    inner.appendChild(buildGroup('Filters', 'filters', headingTextEl, filterRows, true));
+    inner.appendChild(buildGroup('Filters · ' + SCOPES[activeScope], 'filters', headingTextEl, filterRows, true));
     inner.appendChild(buildSeparator(ref));
     inner.appendChild(buildGroup('Display', 'display', headingTextEl, MODIFIERS, false));
     inner.appendChild(buildSeparator(ref));
@@ -583,6 +598,7 @@
 
   function resetAll() {
     Object.keys(state).forEach(k => { state[k] = k === 'hideAds' || k === 'hideDiscover' || k === 'loadAhead'; }); // back to defaults
+    Object.keys(scopes).forEach(sc => SCOPE_KEYS.forEach(k => { scopes[sc][k] = false; }));
     Object.keys(sidebarHidden).forEach(k => { sidebarHidden[k] = false; });
     FILTERS.forEach(f => hiddenIds[f.key].clear());
     invertHidden.clear();
@@ -707,8 +723,37 @@
     return m ? { author: m[1].toLowerCase(), id: m[2] } : { author: null, id: null };
   }
 
-  // Notification rows ("liked your post") look like text-only posts: filters leave that page alone.
-  const onNotifications = () => /^\/notifications(\/|$)/.test(location.pathname);
+  // Notification rows ("liked your post") look like text-only posts: filters leave those tabs alone. Mentions are real posts.
+  let notifRows = false; // set by syncScope, once per pass
+  const onNotifications = () => notifRows;
+
+  // X's id for the timeline on screen ("urt:notifications:..."). The new app can open Notifications from Home without
+  // changing the URL, so this is checked before the URL. Empty on the old app.
+  function timelineId() {
+    const row = Array.from(document.querySelectorAll('main li[data-index]')).find(r => r.getClientRects().length);
+    const p = row && reactProps(row.parentElement, p => typeof p.timelineId === 'string');
+    return p ? String(p.timelineId) : '';
+  }
+  // The filter set this page uses. The notifications set only acts on the Mentions tab.
+  function scopeOf(id) {
+    if (/^urt:notifications/.test(id) || (!id && /^\/notifications(\/|$)/.test(location.pathname))) return 'notifications';
+    if (/^urt:home/.test(id) || /^\/home\/?$/.test(location.pathname)) return 'home';
+    return getProfileOwner() ? 'profile' : 'other';
+  }
+  // The selected tab's label is the surest sign: the URL can lag behind the page.
+  function onMentions(id) {
+    const tab = document.querySelector('main [role="tab"]:is([aria-selected="true"], [data-selected])');
+    if (tab) return /^mentions$/i.test(tab.textContent.trim());
+    return id ? /mention/i.test(id) : /^\/notifications\/mentions\/?$/.test(location.pathname);
+  }
+  function syncScope() {
+    const id = timelineId();
+    const sc = scopeOf(id);
+    notifRows = sc === 'notifications' && !onMentions(id);
+    if (sc === activeScope) return;
+    activeScope = sc;
+    SCOPE_KEYS.forEach(k => { state[k] = scopes[sc][k]; });
+  }
 
   // Classify a cell (may be a multi-tweet conversation) returns { id, cats }, or null.
   function classify(cell) {
@@ -832,6 +877,10 @@
   const AD_CSS = AD_NEW + '{height:1px!important;overflow:hidden!important;visibility:hidden!important;overflow-anchor:none}' +
     AD_OLD + '{display:none!important}';
   const adIds = new Set(); // status id of each ad row seen, for the counter
+  // The X-Posed extension hides filtered rows with display:none, which X's list keeps at their old height (a blank gap).
+  // Collapsed to 1px instead, syncRowSizes can hand X the new height.
+  const XPOSED_CSS = 'main li[data-index][data-x-cell-hidden="true"]{display:block!important;height:1px!important;' +
+    'overflow:hidden!important;visibility:hidden!important;overflow-anchor:none}';
   function hasAdLabel(cell) {
     if (cell.querySelector('article :is(span, button) > [data-icon="icon-rocket"]')) return true;
     return Array.from(cell.querySelectorAll('article a, article span')).some(el =>
@@ -871,7 +920,7 @@
   }
   function writeAdCss() {
     markDiscover();
-    const css = (state.hideAds ? AD_CSS : '') + (state.hideDiscover ? DISC_CSS : '');
+    const css = XPOSED_CSS + (state.hideAds ? AD_CSS : '') + (state.hideDiscover ? DISC_CSS : '');
     if (adStyle.textContent !== css) adStyle.textContent = css;
     document.querySelectorAll(CELL_SEL).forEach(cell => {
       const mark = hasAdLabel(cell);
@@ -988,15 +1037,18 @@
 
   // Reset cumulative counts when switching to a different profile, or between home feeds (For you,
   // Following, pinned lists). The home tab is remembered across a detour to a post and back.
+  let countScope = null; // filter set the counters belong to
   function checkFeed() {
+    syncScope();
     const owner = getProfileOwner();
-    const tabEl = location.pathname === '/home' &&
+    const tabEl = activeScope === 'home' &&
       document.querySelector('main [role="tab"]:is([aria-selected="true"], [data-selected])');
     const tab = tabEl ? tabEl.textContent.trim() : null;
     const tabChanged = tab !== null && tab !== activeHomeTab;
     if (tabChanged) activeHomeTab = tab;
-    if (owner !== activeProfile || tabChanged) {
+    if (owner !== activeProfile || tabChanged || activeScope !== countScope) {
       activeProfile = owner;
+      countScope = activeScope;
       FILTERS.forEach(f => { seen[f.key].clear(); hiddenIds[f.key].clear(); });
       allSeen.clear(); invertHidden.clear();
       hiddenRows.clear();
@@ -1242,6 +1294,8 @@
       writeRowCss();
       filtersWereActive = anyFilterOn;
     }
+    // After every stylesheet write (ads and "Discover more" rows collapse too). X's internals must never stop the pass.
+    try { syncRowSizes(); } catch (e) {}
 
     if (box) {
       // Only on change: every write is a mutation, and the body observer would re-run this pass
@@ -1273,7 +1327,7 @@
       // X can colour the headings after the page background on a fresh load, so a panel built in between
       // keeps light-theme text on a dark card. Rebuild when either changes.
       const head = section && findHeadingTextEl(section);
-      if (old.dataset.theme === themeKey() && (!head || old.dataset.ink === getComputedStyle(head).color)) return;
+      if (old.dataset.theme === themeKey() && old.dataset.scope === activeScope && (!head || old.dataset.ink === getComputedStyle(head).color)) return;
       old.remove();
     }
     if (!section) return;
@@ -1336,19 +1390,62 @@
     if (!filtering || !state.loadAhead || onNotifications() || Date.now() - lastLoadAhead < 500) return;
     if (document.documentElement.scrollHeight - scrollY - innerHeight > innerHeight * 8) return;
     const row = document.querySelector('main li[data-index]');
-    if (!row) return; // old app
-    const raw = row.wrappedJSObject || row; // Firefox sandbox hides the page's React keys
+    const p = row && reactProps(row, p => typeof p.onNearEnd === 'function'); // no row: old app
+    if (!p) return;
+    lastLoadAhead = Date.now();
+    p.onNearEnd();
+  }
+  window.addEventListener('scroll', loadAhead, { passive: true });
+
+  // The first React props above el that pass test.
+  function reactProps(el, test) {
+    const raw = el.wrappedJSObject || el; // Firefox sandbox hides the page's React keys
     const key = Object.keys(raw).find(k => k.startsWith('__reactFiber$'));
     for (let f = key && raw[key], i = 0; f && i < 60; f = f.return, i++) {
       const p = f.memoizedProps;
-      if (p && typeof p.onNearEnd === 'function') {
-        lastLoadAhead = Date.now();
-        p.onNearEnd();
-        return;
-      }
+      if (p && typeof p === 'object' && test(p)) return p;
+    }
+    return null;
+  }
+
+  // X's virtual list places each row by the height it has cached for it. A row our CSS collapses before X
+  // starts watching it keeps its old or estimated height there, which leaves a full-height blank gap. So every
+  // collapsed row, and each row collapsed last pass that may have grown back, gets its real height written
+  // into the list (the same call X's own resize watcher makes).
+  const isVirtualizer = v => !!v && typeof v.resizeItem === 'function' && !!v.options &&
+    typeof v.options.getItemKey === 'function' && !!v.itemSizeCache && typeof v.itemSizeCache.get === 'function';
+  function virtualizerOf(list) {
+    let v = null;
+    reactProps(list, p => !!(v = isVirtualizer(p.virtualizer) ? p.virtualizer : Object.values(p).find(isVirtualizer)));
+    return v || null;
+  }
+  let shrunkRows = new Set();
+  let warnedNoVirtualizer = false;
+  function syncRowSizes() {
+    const rows = Array.from(document.querySelectorAll('main li[data-index]'));
+    const shrunk = new Set(rows.filter(r => r.offsetHeight <= 1));
+    const todo = rows.filter(r => shrunk.has(r) || shrunkRows.has(r));
+    shrunkRows = shrunk;
+    const lists = new Map();
+    const updates = [];
+    // Read every height first: a resize can make X render and shift the scroll.
+    for (const row of todo) {
+      const list = row.parentElement;
+      if (!lists.has(list)) lists.set(list, virtualizerOf(list));
+      const v = lists.get(list);
+      const index = +row.getAttribute('data-index'), h = row.offsetHeight;
+      if (!v || !(h > 0) || !(index < v.options.count)) continue;
+      const key = v.options.getItemKey(index);
+      if (v.itemSizeCache.get(key) !== h) updates.push({ row, v, index, key, h });
+    }
+    for (const { row, v, index, key, h } of updates) {
+      if (row.isConnected && +row.getAttribute('data-index') === index && v.options.getItemKey(index) === key) v.resizeItem(index, h);
+    }
+    if (!warnedNoVirtualizer && Array.from(lists.values()).includes(null)) {
+      warnedNoVirtualizer = true;
+      console.warn('Twitter - Viewer +: X changed its timeline list, so hidden posts may leave blank gaps.');
     }
   }
-  window.addEventListener('scroll', loadAhead, { passive: true });
 
   // X's sidebar sticks at top = window height - sidebar height, so a sidebar taller than the window scrolls
   // until its bottom shows, and the panel slides off the top. Stop it once the panel reaches the top instead;
@@ -1376,7 +1473,7 @@
   function schedule() {
     if (scheduled) return;
     scheduled = true;
-    requestAnimationFrame(() => { scheduled = false; ensureBox(); applySidebar(); hideFooter(); applyFilters(); pinSidebar(); });
+    requestAnimationFrame(() => { scheduled = false; syncScope(); ensureBox(); applySidebar(); hideFooter(); applyFilters(); pinSidebar(); });
   }
   window.addEventListener('resize', schedule);
 
@@ -1392,6 +1489,7 @@
     schedule();
   }
   loadState();
+  syncScope();
   if (state.feedFilter) hookFeed();
   if (document.body) init(); else document.addEventListener('DOMContentLoaded', init, { once: true });
 })();
