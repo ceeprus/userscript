@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         Firple Everywhere
 // @namespace    ceeprus
-// @version      1.4.5
-// @description  Shows every site in the Firple font, sized to each site's own font so text keeps its width and line height. Leaves icon fonts and code editors alone. Size, letter and word spacing are adjustable. Needs Firple installed.
+// @version      1.4.6
+// @description  Shows every site in the Firple font and keeps each site's line height. Icon fonts and code editors keep their own fonts. Size, letter and word spacing and ligatures can be changed from the Settings panel. Needs Firple installed.
 // @author       ceeprus
 // @icon         https://raw.githubusercontent.com/ceeprus/userscript/main/assets/ceeprus.png
 // @homepage     https://github.com/ceeprus/userscript
