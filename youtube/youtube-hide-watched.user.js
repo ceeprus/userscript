@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube - Hide Watched +
 // @namespace    https://github.com/ceeprus
-// @version      6.37
+// @version      6.38
 // @license      MIT
 // @icon         https://raw.githubusercontent.com/ceeprus/userscript/main/assets/icon-youtube.png
 // @description  Hides watched videos, Shorts, Mixes, playlists, members-only videos, and subscribed channels from your YouTube feeds.
@@ -200,7 +200,6 @@ const REGEX_SESSION_INDEX = /"SESSION_INDEX":"(\d+)"/;
 	transition: filter 0.15s ease;
 }
 
-.YT-HWV-HIDDEN-ROW-PARENT { padding-bottom: 10px }
 
 .YT-HWV-BUTTONS {
 	background: transparent;
@@ -572,32 +571,7 @@ const REGEX_SESSION_INDEX = /"SESSION_INDEX":"(\d+)"/;
 				let watchedItem;
 				let dimmedItem;
 
-				// "Subscription" section needs us to hide the "#contents",
-				// but in the "Trending" section, that class will hide everything.
-				// So there, we need to hide the "ytd-video-renderer"
 				switch (section) {
-					case 'subscriptions': {
-						// For rows, hide the row and the header too. We can't hide
-						// their entire parent because then we'll get the infinite
-						// page loader to load forever.
-						watchedItem =
-							// Grid item
-							item.closest('.ytd-grid-renderer') ||
-							item.closest('.ytd-item-section-renderer') ||
-							item.closest('.ytd-rich-grid-row') ||
-							item.closest('.ytd-rich-grid-renderer') ||
-							// List item
-							item.closest('#grid-container');
-
-						// If we're hiding the .ytd-item-section-renderer element, we need to give it
-						// some extra spacing otherwise we'll get stuck in infinite page loading
-						if (watchedItem?.classList.contains('ytd-item-section-renderer')) {
-							watchedItem
-								.closest('ytd-item-section-renderer')
-								.classList.add('YT-HWV-HIDDEN-ROW-PARENT');
-						}
-						break;
-					}
 					case 'playlist': {
 						watchedItem =
 							item.closest('ytd-playlist-video-renderer') ||
@@ -631,7 +605,9 @@ const REGEX_SESSION_INDEX = /"SESSION_INDEX":"(\d+)"/;
 						break;
 					}
 					default: {
-						// For home page and other areas
+						// Subscriptions, home, and other feeds: hide one video card.
+						// Subscriptions used to walk up to row/grid wrappers, which on
+						// the current flat rich grid hid every video (upstream #486).
 						watchedItem =
 							item.closest('ytd-rich-item-renderer') ||
 							item.closest('ytd-video-renderer') ||
