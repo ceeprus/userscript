@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Persistent Subtitles Plus
 // @namespace    github.com/ceeprus
-// @version      3.10.36
+// @version      3.10.37
 // @description  Applies one saved subtitle style on every site, sized to the player, so the player's own settings can't undo it. Built in for JW Player, Iris (vivarium), Video.js 10, Vidstack (strm.cx) and P-Stream players; on other videos it finds the subtitles itself or you pick them with one click. Uses Century Gothic if you have it; if not, install the free Overlock font from Google Fonts or load any font file from the panel.
 // @author       ceeprus
 // @icon         https://raw.githubusercontent.com/ceeprus/userscript/main/assets/ceeprus.png
@@ -11,6 +11,8 @@
 // @supportURL   https://github.com/ceeprus/userscript/issues
 // @license      MIT
 // @match        *://*/*
+// @exclude      *://challenges.cloudflare.com/*
+// @exclude      *://*/cdn-cgi/*
 // @run-at       document-start
 // @grant        GM_getValue
 // @grant        GM_setValue
