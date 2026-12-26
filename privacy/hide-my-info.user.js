@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Hide My Info
 // @namespace    ceeprus
-// @version      4.2.4
+// @version      4.2.5
 // @description  Replaces the emails, names and addresses you list with labels on every site (page text, tab title, tooltips, form fields, editors) and swaps images you pick for a placeholder
 // @author       ceeprus
 // @icon         https://raw.githubusercontent.com/ceeprus/userscript/main/assets/ceeprus.png
@@ -176,10 +176,8 @@
     return { sites: [...settings.sites.filter(other), ...(mode === "never" ? [topHost] : [])], always: [...settings.always.filter(other), ...(mode === "always" ? [topHost] : [])] };
   };
 
-  // Editor text is what the page sends (a draft, a reply's quoted header), so it is painted over, never rewritten:
-  // the same grey blocks as fields. One highlight per document; editors in a same-origin frame (TinyMCE, CKEditor) get
-  // their own.
-  const highlights = new WeakMap(); // document -> Highlight, or null where unsupported
+  // Editor text is what the page sends (a draft, a reply's quoted header), so it is painted over, never rewritten.
+  const highlights = new WeakMap();
   function addCss(doc, css) {
     try {
       const sheet = new doc.defaultView.CSSStyleSheet();
@@ -204,11 +202,10 @@
     return hl;
   }
   const allHighlights = (doc) => (highlights.get(doc) ? [highlights.get(doc)] : []);
-  // Ctrl+A in an editor: the browser paints selected text in its selection colour above any highlight, so while a
-  // selection touches hidden text, solid blocks are drawn over just those parts from the overlay layer. The browser
-  // measures the ranges itself (getClientRects), so the blocks sit exactly on them; the rest of the selection is normal.
+  // The browser paints selected text in its selection colour above any highlight, so hidden text a selection touches
+  // gets solid blocks from the overlay layer.
   let selDoc = null;
-  const selBoxes = new Map(); // document -> its block container
+  const selBoxes = new Map();
   let selKey = "";
   function guardSelection(doc) {
     const sel = doc.getSelection();
@@ -238,7 +235,6 @@
       o.root.append(box);
       selBoxes.set(selDoc, box);
     }
-    // Redrawn every frame while the selection stays (the page may scroll), but rebuilt only when a block moved.
     const rects = [];
     for (const hl of allHighlights(selDoc)) for (const r of hl) if (!r.collapsed) for (const q of r.getClientRects()) rects.push([q.left - at.left, q.top - at.top, q.width, q.height]);
     const key = rects.join(";");
@@ -282,14 +278,14 @@
     return null;
   }
 
-  const editRanges = new WeakMap(); // text node -> [its ranges, the highlight holding them]
+  const editRanges = new WeakMap();
   let typingNode = null; // editor text that carries a typing cover, redrawn when the cursor moves
 
   function markEditable(node) {
     const old = editRanges.get(node);
     if (old) {
-      for (const r of old[0]) old[1].delete(r);
-      for (const r of old[1]) if (r.collapsed) old[1].delete(r); // text the editor removed
+      for (const r of old.ranges) old.hl.delete(r);
+      for (const r of old.hl) if (r.collapsed) old.hl.delete(r);
       editRanges.delete(node);
     }
     const on = M && settings.fields && node !== peekNode;
@@ -309,7 +305,7 @@
       hl.add(r);
       return r;
     });
-    editRanges.set(node, [ranges, hl]);
+    editRanges.set(node, { ranges, hl });
   }
 
   // Editable text is what the page sends (a reply's quoted header, a draft), so it is only painted over, never rewritten.
@@ -367,32 +363,27 @@
     }
   }
 
-  // Fields hold what the page sends, so their value is never touched. A field holding a match gets its own ink made
-  // transparent, and an exact copy of its text is drawn over it in its own font, with grey blocks over the hidden
-  // parts. The copy is the same text, so it lines up with the field's own caret and selection while you type.
+  // Fields hold what the page sends, so their value is never touched.
   const MARK = "data-hide-my-info";
   try {
     GM_addStyle(`[${MARK}]::selection{color:transparent!important;-webkit-text-fill-color:transparent!important}`);
-  } catch {} // polish only: the inline styles still hide the text
+  } catch {}
   // Longhands: the computed "font" shorthand is often empty, which would draw in the wrong font.
   const COPY = ["font-family", "font-size", "font-weight", "font-style", "font-stretch", "font-variant", "font-kerning", "font-feature-settings", "font-variation-settings", "letter-spacing", "word-spacing", "text-transform", "text-indent", "text-align", "tab-size", "line-height", "direction", "padding-left", "padding-right", "padding-top", "padding-bottom"];
   const BAR = "#808080";
   const HIDE_INK = { color: "transparent", "-webkit-text-fill-color": "transparent", "text-shadow": "none" };
-  const DOTS = { "-webkit-text-security": "disc" }; // only where a copy cannot line up (rotated, stretched)
-  // Blocks, not blur: blurred text can be reconstructed. Slightly see-through so the caret and selection show; the
-  // field under it has transparent ink, so no letters can.
+  const DOTS = { "-webkit-text-security": "disc" };
   const LAYER_CSS = `.box{position:fixed;margin:0;border:0;overflow:hidden;box-sizing:border-box;transform-origin:0 0;background:transparent}.in{white-space:inherit}.m{color:transparent;background:rgb(128 128 128 / .82);border-radius:2px;-webkit-box-decoration-break:clone;box-decoration-break:clone}`;
-  const allFields = new Set(); // every text field seen; checked before paint
-  const covers = new Map(); // field -> { mode, saved, ink, box, inner, key, clips, visible }
-  const seen = new WeakMap(); // field -> what it held at its last check
-  const peeking = new WeakSet(); // fields shown right now
-  let peekNode = null; // editor text shown right now
-  let gen = 0; // bumped when entries or settings change, so every field is checked again
+  const allFields = new Set();
+  const covers = new Map();
+  const seen = new WeakMap();
+  const peeking = new WeakSet();
+  let peekNode = null;
+  let recheckAll = 0;
   const tracked = (el) => !(el.localName === "input" && SKIP_INPUT_TYPES.has(el.type));
 
-  // Pages set field values from code (frameworks, autofill, edit forms) without any event, so fields are read right
-  // before paint: every frame for a second after any activity or while a covered field is on screen, else every
-  // 200 ms. Reading .value causes no layout; only covered fields are measured.
+  // Pages set field values from code (frameworks, autofill, edit forms) without any event, so fields are polled
+  // right before paint.
   let raf = 0, timer = 0, hotUntil = 0;
   function schedule(hot) {
     if ((!allFields.size && !selDoc) || raf) return;
@@ -426,7 +417,7 @@
     }
     let onScreen = false;
     for (const [el, c] of covers) if (c.box) onScreen = place(el, c) || onScreen;
-    if (selDoc) drawSel(); // the page scrolled or the editor changed under the selection
+    if (selDoc) drawSel();
     schedule(onScreen || !!selDoc || performance.now() < hotUntil);
   }
 
@@ -440,7 +431,7 @@
         e = el.selectionEnd;
       } catch {}
     }
-    const key = `${gen}\n${focused}\n${s}\n${e}\n${peeking.has(el)}\n${el.type}\n${v}`;
+    const key = `${recheckAll}\n${focused}\n${s}\n${e}\n${peeking.has(el)}\n${el.type}\n${v}`;
     if (seen.get(el) === key) return;
     seen.set(el, key);
     if (!tracked(el) || !M || !settings.fields || peeking.has(el)) return uncover(el);
@@ -449,7 +440,6 @@
     cover(el, "copy", typing);
   }
 
-  // The field's inline styles are set with !important and put back on uncover, except any the site changed meanwhile.
   function restyle(el, c, props) {
     for (const [prop, [value, priority, mine]] of Object.entries(c.saved)) {
       if (el.style.getPropertyValue(prop) !== mine) continue;
@@ -464,7 +454,6 @@
     }
   }
 
-  // Scrolling ancestors clip the field, so they clip its drawn copy too.
   function clipsOf(el) {
     const out = [], win = el.ownerDocument.defaultView;
     for (let a = el.parentElement || el.getRootNode().host; a && a !== el.ownerDocument.documentElement; a = a.parentElement || a.getRootNode().host)
@@ -481,7 +470,7 @@
       el.setAttribute(MARK, "");
     }
     if (c.mode !== mode) {
-      restyle(el, c, mode === "copy" ? { ...HIDE_INK, "caret-color": c.ink } : DOTS); // the caret keeps the field's colour
+      restyle(el, c, mode === "copy" ? { ...HIDE_INK, "caret-color": c.ink } : DOTS);
       c.mode = mode;
       if (mode === "discs" && c.box) {
         c.box.remove();
@@ -492,7 +481,7 @@
     if (!c.box) {
       c.box = doc.createElement("div");
       c.box.className = "box";
-      c.box.setAttribute("aria-hidden", "true"); // repeats the field's text; screen readers read the field itself
+      c.box.setAttribute("aria-hidden", "true");
       c.inner = doc.createElement("span");
       c.inner.className = "in";
       c.box.append(c.inner);
@@ -502,25 +491,22 @@
     const look = `${COPY.map((p) => `${p}:${cs.getPropertyValue(p)}`).join(";")};color:${c.ink};white-space:${area ? "pre-wrap" : "pre"};align-items:center;`;
     if (look !== c.look) {
       c.look = look;
-      c.box.style.cssText = look; // position comes back below: place() runs with an empty key
+      c.box.style.cssText = look;
       c.padL = parseFloat(cs.paddingLeft) || 0;
       c.fromLeft = cs.direction !== "rtl" && /^(start|left|justify|-webkit-auto|-moz-left)$/.test(cs.textAlign);
     }
     const v = el.value, parts = [];
     let at = 0;
-    for (const [a, b] of pieces(v, typing)) {
+    for (const [a, b] of mergedSpans(v, typing)) {
       parts.push(v.slice(at, a), Object.assign(doc.createElement("span"), { className: "m", textContent: v.slice(a, b) }));
       at = b;
     }
     parts.push(v.slice(at));
     c.inner.replaceChildren(...parts);
-    c.key = ""; // place it again
-    place(el, c);
+    place(el, c, true);
   }
 
-  // [start, end] of each match, each near miss, and the entry being typed at the cursor, merged where they touch or
-  // overlap (a name that starts an email): one block, not two with a seam.
-  function pieces(v, typing) {
+  function mergedSpans(v, typing) {
     const all = spansIn(v);
     if (typing) all.push(typing);
     const out = [];
@@ -542,7 +528,7 @@
   }
 
   // One layer per document, plus one inside each open dialog or popover: the top layer paints over everything else.
-  const overlays = new WeakMap(); // document or top-layer element -> { host, root, top }
+  const overlays = new WeakMap();
   function layerAt(at, doc, top) {
     let o = overlays.get(at);
     if (o && o.host.isConnected && o.host.parentNode === (top ? at : doc.documentElement)) return o;
@@ -570,18 +556,17 @@
     return top ? layerAt(top, el.ownerDocument, true) : overlayFor(el.ownerDocument);
   }
 
-  // Puts the drawn copy over the field's inner box. Returns whether it is on screen.
-  function place(el, c) {
+  function place(el, c, force) {
     const o = layerFor(el);
     if (c.box.parentNode !== o.root) {
       o.root.append(c.box);
-      c.key = "";
+      force = true;
     }
     const r = el.getBoundingClientRect();
     // Where "fixed" really starts: a transform or filter on the page (or a dialog) moves it off the viewport corner.
     const h = o.host.getBoundingClientRect();
     const key = `${r.left},${r.top},${r.width},${r.height},${el.scrollLeft},${el.scrollTop},${h.left},${h.top}`;
-    if (key === c.key) return c.visible;
+    if (key === c.key && !force) return c.visible;
     c.key = key;
     const z = el.currentCSSZoom || 1, w = el.offsetWidth * z, ht = el.offsetHeight * z;
     c.visible = r.width > 0 && r.height > 0 && r.bottom > 0 && r.right > 0 && r.top < innerHeight && r.left < innerWidth;
@@ -590,7 +575,8 @@
       return false;
     }
     const sx = r.width / w, sy = r.height / ht;
-    if (Math.abs(sx - sy) > 0.02) { // rotated or stretched: a copy cannot line up, so dots
+    const skewed = Math.abs(sx - sy) > 0.02;
+    if (skewed) {
       cover(el, "discs");
       return false;
     }
@@ -615,8 +601,6 @@
     st.clipPath = ct > top || cr < right || cb < bottom || cl > left ? `inset(${Math.max(0, ct - top) / s}px ${Math.max(0, right - cr) / s}px ${Math.max(0, bottom - cb) / s}px ${Math.max(0, cl - left) / s}px)` : "";
     c.box.scrollLeft = el.scrollLeft;
     c.box.scrollTop = el.scrollTop;
-    // Last check: where the copied text really starts against where the field's own text starts. Anything still off
-    // (a page or extension style that reaches the layer) is moved back by the difference.
     const first = c.fromLeft && c.inner.getClientRects()[0];
     if (first) {
       const dx = first.left - (left + (c.padL - el.scrollLeft) * s);
@@ -625,8 +609,6 @@
     return c.visible;
   }
 
-  // Peek: a click on a grey block shows the real text until the pointer leaves the field or editor (or focus does).
-  // Clicks elsewhere in the field stay covered. Page text was rewritten, so there is nothing under it to show.
   function untilLeft(el, done) {
     const end = () => {
       el.removeEventListener("pointerleave", end);
@@ -658,7 +640,7 @@
       const node = sel && sel.focusNode;
       if (!node || node.nodeType !== 3 || node === peekNode || !node.parentNode?.isContentEditable) return;
       const off = sel.focusOffset;
-      if (!(editRanges.get(node)?.[0] || []).some((r) => r.startOffset <= off && off <= r.endOffset)) return;
+      if (!(editRanges.get(node)?.ranges || []).some((r) => r.startOffset <= off && off <= r.endOffset)) return;
       let host = node.parentElement;
       while (host.parentElement && host.parentElement.isContentEditable) host = host.parentElement;
       const prev = peekNode;
@@ -732,7 +714,7 @@
 
   let pageChanged = false; // something removed or rewritten since the last cleanup
   const observer = new MutationObserver((records) => {
-    if (allFields.size) wake(); // a page that changes its DOM often sets field values from code too
+    if (allFields.size) wake();
     if (!pageChanged) for (const r of records) if (r.type !== "childList" || r.removedNodes.length) { pageChanged = true; break; }
     if (!M) return;
     // Pages like YouTube set the same attributes many times per batch, often to the value they already had:
@@ -764,22 +746,18 @@
     if (roots.has(root)) return;
     roots.add(root);
     observer.observe(root, OBSERVE);
-    // Anything you do may change a field: check them every frame for a while.
     for (const type of ["keydown", "pointerdown", "focusin", "focusout", "scroll"]) root.addEventListener(type, wake, { capture: true, passive: true });
-    // The field you type in is checked inside the event, so the new letter is covered before anything else runs.
     root.addEventListener("input", (e) => {
       wake();
       const t = e.composedPath()[0];
       if (allFields.has(t)) checkField(t);
     }, true);
     if (root.nodeType === 9) {
-      // A cursor move without typing changes no text, so nothing else would take the typing cover off.
       root.addEventListener("selectionchange", () => {
         wake();
         if (typingNode) maskText(typingNode);
         guardSelection(root);
       });
-      // Entering or leaving an editor, and select-all anywhere: blocks go up before the browser paints the selection.
       for (const type of ["focusin", "focusout"]) root.addEventListener(type, () => setTimeout(() => guardSelection(root)), true);
       root.addEventListener("keydown", (e) => {
         if (e.code !== "KeyA" || !(e.ctrlKey || e.metaKey) || e.altKey || !allHighlights(root).some((hl) => hl.size)) return;
@@ -823,9 +801,8 @@
     const path = u.pathname.length >= 8 ? u.pathname : u.origin + u.pathname; // a short path alone would catch other images
     return [...endsWith("img", "src", path), ...endsWith("img", "srcset", path), ...endsWith("", "style", path), ...endsWith("image", "href", path)];
   }
-  // A picked image is swapped for a plain grey block, the same grey as the fields: the picture is replaced, not
-  // drawn over, so its see-through edges turn grey too. SVG <image> cannot take content:, so it is filled grey.
-  const PLACEHOLDER = `url("data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8" preserveAspectRatio="none"><rect width="8" height="8" fill="#808080"/></svg>')}")`;
+  // SVG <image> cannot take content:, so it is filled grey.
+  const PLACEHOLDER = `url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8" preserveAspectRatio="none"><rect width="8" height="8" fill="${BAR}"/></svg>`)}")`;
   const LOOKS = {
     img: { content: PLACEHOLDER, "object-fit": "cover" },
     bg: { "background-image": PLACEHOLDER, "background-size": "cover", "background-position": "center" },
@@ -879,7 +856,7 @@
     const on = active();
     M = on ? buildMatcher(entries) : null;
     setPrefixTerms(on ? entries : []);
-    gen++;
+    recheckAll++;
     for (const root of [...roots]) scan(root);
     wake();
     updateImages();
@@ -972,7 +949,6 @@
   // Everything needed to read and use the panel is inline (CSSOM), which page CSP cannot block. The sheet only
   // adds focus rings, placeholder color, hover and touch sizes, so a site that refuses it still gets a working panel.
   function buildPanel(opener) {
-    // Always dark, whatever the site.
     const c = { bg: "#1f1f1f", fg: "#ececec", muted: "#ababab", field: "#2a2a2a", edge: "#787878", line: "#3a3a3a", danger: "#ff8a80" };
     const font = "font:13px/1.45 system-ui,-apple-system,'Segoe UI',sans-serif;font-variant-numeric:tabular-nums;";
     const control = `${font}box-sizing:border-box;margin:0;padding:6px 10px;border:1px solid ${c.edge};border-radius:6px;`;
@@ -991,7 +967,7 @@
       Download: ["M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2 -2v-2", "M7 11l5 5l5 -5", "M12 4l0 12"],
       Upload: ["M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2 -2v-2", "M7 9l5 -5l5 5", "M12 4l0 12"],
       Search: ["M3 10a7 7 0 1 0 14 0a7 7 0 1 0 -14 0", "M21 21l-6 -6"],
-      Image: ["M4 5h16v14H4z", "M4 16l5-5 4 4 2-2 5 5", "M15 9.5h.01"], Edit: ["M4 20h4L19 9l-4-4L4 16z", "M14 6l4 4"], Remove: ["M4 7h16", "M9 7V4h6v3", "M6 7l1 13h10l1-13", "M10 11v6", "M14 11v6"], Confirm: ["M5 12.5l4.5 4.5L19 7.5"], Close: ["M6 6l12 12", "M18 6L6 18"] }; // Confirm keeps the size, so the row never moves under the pointer
+      Image: ["M4 5h16v14H4z", "M4 16l5-5 4 4 2-2 5 5", "M15 9.5h.01"], Edit: ["M4 20h4L19 9l-4-4L4 16z", "M14 6l4 4"], Remove: ["M4 7h16", "M9 7V4h6v3", "M6 7l1 13h10l1-13", "M10 11v6", "M14 11v6"], Confirm: ["M5 12.5l4.5 4.5L19 7.5"], Close: ["M6 6l12 12", "M18 6L6 18"] };
     const face = (btn, label) => {
       const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
       for (const [k, v] of [["viewBox", "0 0 24 24"], ["width", "16"], ["height", "16"], ["aria-hidden", "true"]]) svg.setAttribute(k, v);
@@ -1061,7 +1037,6 @@
       GM_setValue("sort", sortSel.value);
       host.render();
     });
-    // Remembered across pages so a long list stays folded.
     const folded = GM_getValue("folded", {});
     let removed = null, undoTimer = 0;
     const undoText = h("span", `${font}flex:1 1 auto;color:${c.fg};`);
@@ -1119,14 +1094,12 @@
       return [input, h("label", toggleCss, { className: "row" }, input, text)];
     };
     // Default follows "Pause everywhere"; Always ignores it; Never stops hiding here.
-    // Each row counts how often its entry or image is hidden here, and the site row counts them all. Hovering the row
-    // or the site count (or focusing a count) outlines where on the page; clicking a count scrolls to the next one.
     const badges = new Map(); // entry term or image -> its count button, rebuilt on every render
     const cycle = new Map(); // entry term or image -> index of the one scrolled to last
     let hitsNow = new Map();
     const marks = h("div", "position:fixed;inset:0;pointer-events:none;");
     let whereKey = null;
-    const ALL = {}; // key of the site row's count: every place at once
+    const ALL = {};
     const hitsOf = (key) => (key === ALL ? [...hitsNow.values()].flat() : hitsNow.get(key) || []);
     const rectsOf = (at) => {
       const node = at.startContainer || at;
@@ -1187,7 +1160,6 @@
       badges.set(key, b);
       return findable(b, key);
     };
-    // Plain text until hovered; the negative margins keep its text on the panel's right edge and the row as tall as before.
     const countBtn = findable(h("button", btnCss + "flex:0 0 auto;margin:-4px -6px -4px auto;min-height:24px;padding:2px 6px;border-color:transparent;color:inherit;font-size:12px;", { type: "button" }), ALL);
     const hoverRow = (li, key) => {
       li.addEventListener("mouseenter", () => showWhere(key));
@@ -1195,7 +1167,6 @@
       return li;
     };
     hoverRow(countBtn, ALL);
-    // The site's own icon, from the site itself (no outside service); gone if the page blocks it.
     const fav = h("img", "display:block;width:14px;height:14px;flex:0 0 auto;border-radius:3px;object-fit:contain;", { alt: "" });
     fav.addEventListener("error", () => fav.remove());
     try {
@@ -1206,7 +1177,6 @@
       h("span", "overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;", { textContent: topHost }),
       countBtn,
     );
-    // On by default; off adds the site to the "never" list. Pause everywhere stops it on every site at once.
     const [hereBox, hereRow] = toggle("checkbox", "Hide on this site", () => setSettings(modeFor(hereBox.checked ? "default" : "never")));
     const [allBox, allRow] = toggle("checkbox", "Pause everywhere", () => setSettings({ paused: allBox.checked }));
     withIco(hereRow, "EyeOff");
@@ -1218,9 +1188,7 @@
     withIco(fieldsRow, "Field");
     withIco(peekRow, "Eye");
     withIco(holdRow, "Hourglass");
-    // The first-letter-and-domain style is no longer offered; entries saved with it keep it, also through an edit.
-    const partialBox = { checked: false };
-    // An icon, not a "×" character: the page's font scripts can't reach it and it stays centred.
+    let keepPartial = false;
     const closeBtn = h("button", btnCss, { type: "button", className: "close" });
     face(closeBtn, "Close");
     closeBtn.removeAttribute("title");
@@ -1245,7 +1213,7 @@
     // Same grey as the editor mask, and the same width for every entry so the bar does not give away the length.
     function masked(term) {
       if (reveal.checked) return h("span", null, { textContent: term });
-      const bar = h("span", "display:inline-block;width:4.5em;height:.9em;vertical-align:-1px;border-radius:2px;background:#808080;");
+      const bar = h("span", "display:inline-block;width:4.5em;height:.9em;vertical-align:-1px;border-radius:2px;background:${BAR};");
       bar.setAttribute("aria-hidden", "true");
       const at = term.lastIndexOf("@");
       return h("span", null, null, bar, h("span", null, { className: "sr", textContent: "hidden text" }), at < 0 ? "" : term.slice(at));
@@ -1255,7 +1223,7 @@
       badges.clear();
       maskTerm();
       hereBox.checked = siteMode() !== "never";
-      allRow.classList.toggle("dim", siteMode() === "never"); // off here anyway
+      allRow.classList.toggle("dim", siteMode() === "never");
       allBox.checked = settings.paused;
       pausedTag.hidden = active();
       fieldsBox.checked = settings.fields;
@@ -1358,7 +1326,7 @@
           editTerm = term;
           termIn.value = term === null ? "" : e.term;
           aliasIn.value = term === null ? "" : e.alias;
-          partialBox.checked = term !== null && e.partial === true;
+          keepPartial = term !== null && e.partial === true;
           host.render();
           showTab(term === null ? tab : "add");
           termIn.focus();
@@ -1386,7 +1354,7 @@
           undoBar.style.display = "flex";
           undoBtn.focus();
           undoTimer = setTimeout(() => {
-            if (root.activeElement === undoBtn) filterIn.focus({ preventScroll: true }); // a hidden button would drop keyboard focus to the page; the filter sits on the same tab
+            if (root.activeElement === undoBtn) filterIn.focus({ preventScroll: true }); // hiding the focused button would drop keyboard focus to the page
             undoBar.style.display = "none";
           }, 6000);
         });
@@ -1439,8 +1407,6 @@
           const del = h("button", btnCss + "flex:0 0 auto;", { type: "button" });
           face(del, "Remove");
           del.setAttribute("aria-label", `Remove ${m.label}`);
-          // Two small buttons. An image picked without an address of its own can only be found again by its
-          // address without the size, so it shows just that, not a choice it cannot make.
           const setScope = (scope) => {
             images = images.map((x) => (x === m ? { ...x, scope } : x));
             GM_setValue(IMAGES, images);
@@ -1507,18 +1473,18 @@
       const next = entries.filter((_, k) => k !== editing);
       for (const term of terms) {
         const alias = (terms.length === 1 && aliasIn.value.trim()) || freeLabel("hidden", next.map((e) => e.alias));
-        upsert(next, { term, alias, partial: partialBox.checked });
+        upsert(next, { term, alias, partial: keepPartial });
       }
       if (editing >= 0 && terms.length === 1) {
         const [row] = next.splice(next.findIndex((e) => e.term.toLowerCase() === terms[0].toLowerCase()), 1);
         next.splice(Math.min(editing, next.length), 0, row);
       }
-      if (hasLoop(next)) return partialBox.checked ? fail("The shown text contains a hidden word.", termIn) : fail("This label contains a hidden word. Pick another.", aliasIn);
+      if (hasLoop(next)) return keepPartial ? fail("The shown text contains a hidden word.", termIn) : fail("This label contains a hidden word. Pick another.", aliasIn);
       error.hidden = true;
       termIn.removeAttribute("aria-invalid");
       aliasIn.removeAttribute("aria-invalid");
       termIn.value = aliasIn.value = "";
-      partialBox.checked = false;
+      keepPartial = false;
       added = new Set(terms.map((t) => t.toLowerCase()));
       editTerm = null;
       save(next);
@@ -1629,7 +1595,6 @@
     reveal.addEventListener("change", host.render);
     closeBtn.addEventListener("click", () => host.close(true));
 
-    // Shows the real text of the rows below only; the page itself stays hidden.
     const revealRow = withIco(h("label", toggleCss, { className: "row" }, reveal, "Show hidden text in this list"), "Eye");
     const group = (text, ...kids) => h("section", "margin-top:16px;", null, h("h3", `${font}margin:0 0 4px;font-size:12px;font-weight:600;color:${c.muted};`, { textContent: text }), ...kids);
     const settingsPage = h("div", null, null,
@@ -1638,7 +1603,6 @@
       rulesBox,
       group("Backup", h("div", "display:flex;gap:8px;margin-top:6px;", null, exportBtn, importBtn, fileIn), status),
     );
-    // Three tabs under the site switches: add something, see what is hidden, settings. The last one is remembered.
     const TABS = [["add", "Add", "Plus"], ["list", "List", "List"], ["settings", "Settings", "Gear"]];
     const tabText = {};
     const tabBtns = {}, pages = {};
