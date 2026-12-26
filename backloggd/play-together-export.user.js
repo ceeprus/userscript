@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Backloggd - Export for Play Together
 // @namespace    https://github.com/ceeprus
-// @version      1.1
+// @version      1.2
 // @description  Sends a Backloggd profile's played, playing, backlog, wishlist and liked games to Play Together, or saves them as a JSON file
 // @icon         https://raw.githubusercontent.com/ceeprus/userscript/main/assets/icon-backloggd.png
 // @author       ceeprus
@@ -26,7 +26,7 @@
 (function () {
     'use strict';
 
-    const VERSION = (typeof GM_info !== 'undefined' && GM_info.script && GM_info.script.version) || '1.1';
+    const VERSION = (typeof GM_info !== 'undefined' && GM_info.script && GM_info.script.version) || '1.2';
     const ORIGIN = 'https://backloggd.com'; // www.backloggd.com 301s here
     const BTN_ID = 'bglg-play-export';
     const STATUSES = ['played', 'playing', 'backlog', 'wishlist'];
@@ -117,20 +117,26 @@
                 await sleep(wait);
                 continue;
             }
-            if (res.status === 404) throw fail('not-found', 'Backloggd has no profile at ' + url);
-            if (res.status < 200 || res.status > 299) throw fail(/anubis/i.test(res.text) ? 'bot-check' : 'network', 'Backloggd answered ' + res.status + ' for ' + url);
+            if (res.status === 404) throw Object.assign(fail('not-found', 'Backloggd has no profile at ' + url), { status: 404 });
+            if (res.status < 200 || res.status > 299) throw Object.assign(fail(/anubis/i.test(res.text) ? 'bot-check' : 'network', 'Backloggd answered ' + res.status + ' for ' + url), { status: res.status });
             return res.text;
         }
     }
 
     async function crawlList(path, say, label, list, get, total) {
-        const all = [];
+        const all = [], seen = new Set();
         for (let page = 1; page <= MAX_PAGES; page++) {
             say(label + ', page ' + page, { list, page, count: total + all.length });
-            const parsed = parseListPage(await getPage(path + '?page=' + page, say, get), DOMParser);
+            let html;
+            try { html = await getPage(path + '?page=' + page, say, get); }
+            catch (e) { if (page > 1 && (e.status === 404 || e.status === 500)) break; throw e; }
+            const parsed = parseListPage(html, DOMParser);
             if (parsed.blocked) throw fail('bot-check', BOT_MSG);
-            all.push(...parsed.games);
-            if (!parsed.next || !parsed.games.length) break;
+            // Keep going past a missing Next link: stop only on a page with no new games, so a pager markup change cannot end the crawl at page 1.
+            const fresh = parsed.games.filter(g => !seen.has(g.slug));
+            fresh.forEach(g => seen.add(g.slug));
+            all.push(...fresh);
+            if (!fresh.length) break;
             await sleep(PAGE_DELAY);
         }
         await sleep(PAGE_DELAY);
