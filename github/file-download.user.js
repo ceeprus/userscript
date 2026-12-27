@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         GitHub - Lazy QOL
 // @namespace    https://github.com/
-// @version      1.1.0
+// @version      1.1.1
 // @description  Adds a download button to every file row in a repo folder, a ZIP link to every folder row, and download counts to release assets
 // @icon         https://raw.githubusercontent.com/ceeprus/userscript/main/assets/icon-github.png
 // @author       ceeprus
@@ -20,14 +20,18 @@
 
   const style = document.createElement('style');
   style.textContent = `
-    .qfd-btn { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px;
-      margin-right: 8px; vertical-align: middle; border: 0; border-radius: 6px; background: none; cursor: pointer;
+    .qfd-btn { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 28px; height: 28px;
+      margin-right: auto; vertical-align: middle; border: 0; border-radius: 6px; background: none; cursor: pointer;
       color: var(--fgColor-muted, #8b949e); transition: color 120ms ease-out, background-color 120ms ease-out; }
     .qfd-btn:hover { color: var(--fgColor-default, #e6edf3); background: var(--bgColor-neutral-muted, rgba(110,118,129,.2)); }
     .qfd-btn:active { background: var(--bgColor-neutral-muted, rgba(110,118,129,.4)); transform: scale(.94); }
     .qfd-btn:focus-visible { outline: 2px solid var(--focus-outlineColor, #1f6feb); outline-offset: -2px; }
     .qfd-btn[aria-busy="true"] { cursor: progress; opacity: .5; }
-    .react-directory-commit-age { display: flex; align-items: center; justify-content: flex-end; }
+    .react-directory-commit-age { display: flex; align-items: center; justify-content: flex-end; gap: 8px; white-space: nowrap; }
+    /* GitHub's date column only fits the date: 14ch for "10 minutes ago", 68px for the button and padding.
+       Repo home hides this header with font-size 0, which would make ch 0, so the size is set here and the label keeps its 12px. */
+    table:has(.qfd-btn) thead th:last-child { width: calc(14ch + 68px); font-size: 14px; }
+    table:has(.qfd-btn) thead th:last-child > * { font-size: 12px; }
   `;
   document.head.appendChild(style);
 
