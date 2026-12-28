@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Steam - Curator Tools
 // @namespace    https://github.com/ceeprus
-// @version      3.0.15
+// @version      3.0.18
 // @description  Tools for Steam Curator admin pages: import review links and text from Backloggd, review several products at once through a paced post queue, a character ring on the review text, icons on review types, game images in Manage Reviews, a Pending games count, hideable sidebar items and a compact Curator Connect box.
 // @author       ceeprus
 // @icon         https://raw.githubusercontent.com/ceeprus/userscript/main/assets/icon-steam.png
@@ -1889,6 +1889,35 @@
         }, 300);
     }
 
+    // ---------- Product search fix ----------
+
+    // Since Dec 2026 Steam's product search answers [] unless the language is sent as "l"; Steam's page
+    // still sends it as "language". Runs as page code (see init), so it can't use anything from this script.
+    function fixProductSearch() {
+        function patch(e) {
+            const $ = window.$J;
+            if (!e.target || e.target.id !== 'app_suggest' || !$?.ajax || $.ajax.sctFixed) return;
+            const ajax = $.ajax;
+            $.ajax = function (opts) {
+                if (!opts || !/\/ajaxappsearchsuggest\/$/.test(opts.url || '')) return ajax.apply(this, arguments);
+                const data = { l: opts.data.language, ...opts.data };
+                const req = ajax.call(this, { ...opts, data });
+                if (!data.term) return req;
+                // Backup: the normal store search.
+                const storeSearch = () => ajax.call($, {
+                    url: location.origin + '/search/suggest',
+                    data: { term: data.term, f: 'json', cc: data.cc, l: data.l, realm: 1 },
+                    dataType: 'json',
+                // Bundle and package ids are not app ids.
+                }).then((list) => (list || []).filter((a) => a.type !== 'bundle' && a.type !== 'sub'));
+                return req.then((list) => (list && list.length ? list : storeSearch()), storeSearch);
+            };
+            $.ajax.sctFixed = true;
+        }
+        // On use, not at load: Steam's jQuery may arrive late or be loaded again.
+        ['focusin', 'keydown'].forEach((type) => document.addEventListener(type, patch, true));
+    }
+
     // ---------- Post queue ----------
 
     function readForm(form) {
@@ -2084,6 +2113,10 @@
     function init() {
         injectStyles();
         applyFeatureClasses();
+        // A script tag reaches the page's own jQuery even when the userscript manager isolates this script.
+        const tag = document.createElement('script');
+        tag.textContent = `(${fixProductSearch})();`;
+        document.head.appendChild(tag).remove();
         scan();
     }
 
